@@ -657,10 +657,11 @@ function openColorPicker(btn, key, initialValue) {
   modal.style.display = 'flex';
 
   let top = rect.top;
-  let left = rect.left - 280;
+  const ui = (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);   // the picker is drawn scaled from its corner (ui-scale.js)
+  let left = rect.left - 280 * ui;
   if (left < 0) left = rect.right + 10;
-  if (top + modal.offsetHeight > window.innerHeight) {
-    top = window.innerHeight - modal.offsetHeight - 10;
+  if (top + modal.offsetHeight * ui > window.innerHeight) {
+    top = window.innerHeight - modal.offsetHeight * ui - 10;
   }
   modal.style.top = top + 'px';
   modal.style.left = left + 'px';
@@ -713,10 +714,11 @@ function syncColorPickerWithSelection(el, c) {
     const rect = activeBtn.getBoundingClientRect();
     const modal = document.getElementById('color-picker-modal');
     let top = rect.top;
-    let left = rect.left - 280;
+    const ui = (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);   // the picker is drawn scaled from its corner (ui-scale.js)
+    let left = rect.left - 280 * ui;
     if (left < 0) left = rect.right + 10;
-    if (top + modal.offsetHeight > window.innerHeight) {
-      top = window.innerHeight - modal.offsetHeight - 10;
+    if (top + modal.offsetHeight * ui > window.innerHeight) {
+      top = window.innerHeight - modal.offsetHeight * ui - 10;
     }
     modal.style.top = top + 'px';
     modal.style.left = left + 'px';

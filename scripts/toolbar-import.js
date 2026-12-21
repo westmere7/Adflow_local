@@ -143,6 +143,7 @@ function showBackgroundDropdown(e) {
     popup.appendChild(btn);
   });
 
+  popup.classList.add('ui-pop');   // interface size: scale from its anchor (ui-scale.js)
   document.body.appendChild(popup);
 
   const triggerEl = e.currentTarget || e.target || e;
@@ -216,6 +217,7 @@ document.getElementById('btn-add-brand')?.addEventListener('click', (e) => {
       popup.appendChild(btn);
     });
     
+    popup.classList.add('ui-pop');   // interface size: scale from its anchor (ui-scale.js)
     document.body.appendChild(popup);
     
     const closer = (ev) => {
@@ -261,6 +263,7 @@ document.getElementById('btn-add-brandset')?.addEventListener('click', (e) => {
       popup.appendChild(btn);
     });
     
+    popup.classList.add('ui-pop');   // interface size: scale from its anchor (ui-scale.js)
     document.body.appendChild(popup);
     
     const closer = (ev) => {

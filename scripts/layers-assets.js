@@ -177,6 +177,7 @@ const assetHoverPreview = (() => {
     imgEl.alt = '';
     imgEl.draggable = false;
     popup.appendChild(imgEl);
+    popup.classList.add('ui-pop');   // interface size: scale from its anchor (ui-scale.js)
     document.body.appendChild(popup);
     if (!scrollHooked) {
       document.addEventListener('scroll', () => hide(), true);
@@ -624,6 +625,7 @@ function showAddAssetDropdown(e) {
     popup.appendChild(btn);
   });
 
+  popup.classList.add('ui-pop');   // interface size: scale from its anchor (ui-scale.js)
   document.body.appendChild(popup);
 
   const triggerEl = e.currentTarget || e.target || e;

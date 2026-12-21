@@ -311,7 +311,9 @@ const SETTINGS_STORAGE_KEYS = Object.freeze([
   'adflow-startup-mode', 'favoriteAnimations', 'adflow-ad-server', 'adflow-export-multi-dest',
   'adflow-download-only-save-notice-off', 'hover-preview-armed',
   'sync-layers-all-frames', 'sync-frames-clear', 'dist-all-canvases',
-  'adflow-sequencer-expanded', 'adflow-sequencer-grid', 'adflow-sequencer-showall'
+  'adflow-sequencer-expanded', 'adflow-sequencer-grid', 'adflow-sequencer-showall',
+  // Interface size (ui-scale.js) — the editor's own UI, never the ads.
+  'adflow-ui-scale'
 ]);
 // Prefix families: panel collapse state, and the option checkboxes of the
 // Distribute and Frame Sync panels (sync-frames-visibility, dist-lock, …).
@@ -443,6 +445,11 @@ async function applySettingsBundle(bundle) {
     localStorage.setItem(k, v);
     out.storage++;
   });
+  // Interface size: validate what was imported (anything unknown becomes 100%),
+  // store the clean value and put it on screen now.
+  if (typeof bundle.storage?.['adflow-ui-scale'] === 'string' && typeof setUiScale === 'function') {
+    setUiScale(getUiScale());
+  }
   if (typeof bundle.storage?.favoriteAnimations === 'string') {
     try {
       const fav = JSON.parse(bundle.storage.favoriteAnimations);

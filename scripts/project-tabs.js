@@ -461,8 +461,8 @@ function openProjectTabMenu(e, t, index) {
     item('ctx-tab-delete', 'Delete Tab', many, 'color:#ef4444;');
 
   menu.style.display = 'flex';
-  const mw = menu.offsetWidth || 180;
-  const mh = menu.offsetHeight || 160;
+  const mw = (menu.offsetWidth || 180) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
+  const mh = (menu.offsetHeight || 160) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
   let left = e.clientX, top = e.clientY;
   if (left + mw > window.innerWidth) left -= mw;
   if (top + mh > window.innerHeight) top -= mh;

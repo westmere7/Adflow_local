@@ -1,6 +1,15 @@
 RMIT Adflow - Version & Changelog History
 
-v0.66.0 (Current) - December 2026 — Engine v3.0
+v0.67.0 (Current) - December 2026 — Engine v3.0
+- Interface size (Settings > General & View): 80-150% for toolbar, panels,
+  tab bar, timeline, menus and dialogs. Ads untouched: the board stays at true
+  pixels (100% zoom = real size) and exports are identical at every size.
+  Remembered per browser; carried by settings files.
+- Settings dialog: theme switch (icons) in the header replaces Close;
+  Changelog at the bottom left; Preview changes instantly moved into
+  General & View.
+
+v0.66.0 - December 2026 — Engine v3.0
 - Project Tabs: several tabs per project, like workbook sheets, saved in one
   .flow. Each tab is a separate ad set (canvases, frames, link groups, data
   sheet, guides, ClickTag, asset library, view) with its own undo history.

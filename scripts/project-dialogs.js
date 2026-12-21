@@ -2723,8 +2723,8 @@ document.getElementById('menu-open-settings').addEventListener('click', () => { 
 // retired — each one was a second set of tokens to keep in step with every new
 // panel, and nothing outside this list ever read them.
 const THEMES = [
-  { id: 'default', label: 'Adflow' },
-  { id: 'light', label: 'Light' },
+  { id: 'default', label: 'Adflow', icon: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>' },
+  { id: 'light', label: 'Light', icon: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' },
 ];
 
 function openSettings() {
@@ -2737,6 +2737,8 @@ function openSettings() {
   // Store initial settings configuration for rollback
   const initialSettings = {
     theme: normalizeTheme(state.theme),
+    // Interface size (ui-scale.js): stored per browser, not on state.
+    uiScale: (typeof getUiScale === 'function') ? getUiScale() : 1,
     startupMode: mode,
     showRulers: state.showRulers !== false,
     cropToCanvas: !!state.cropToCanvas,
@@ -2776,7 +2778,7 @@ function openSettings() {
   // headings said less than the names already do.
   const themeBtns = THEMES.map(t => {
     const active = tempSettings.theme === t.id;
-    return `<button class="settings-theme-btn${active ? ' active' : ''}" data-theme="${t.id}" title="Switch the editor to the ${t.label} theme. This changes Adflow’s own interface, never your ad">${t.label}</button>`;
+    return `<button type="button" class="settings-theme-btn${active ? ' active' : ''}" data-theme="${t.id}" role="radio" aria-checked="${active}" title="Switch the editor to the ${t.label} theme. This changes Adflow’s own interface, never your ad">${t.icon}<span>${t.label}</span></button>`;
   }).join('');
 
   const buildStartupOptions = () => {
@@ -2818,9 +2820,9 @@ function openSettings() {
             <div style="display:flex; align-items:center; gap:12px; flex:1;">
               <h2 style="margin:0; font-size:14px; font-weight:600; color:var(--text-bright);">Settings</h2>
               <span style="font-size:11px; color:var(--text-muted);">${getAppVersion()}</span>
-              <button id="settings-changelog" title="See what changed in this and previous versions of Adflow" class="btn" style="padding:4px 8px; font-size:10px; background:var(--bg-input); border:1px solid var(--border-light); color:var(--text-main); border-radius:4px; cursor:pointer;">Changelog</button>
             </div>
-            <button class="btn" id="settings-close" title="Close without keeping any change made since the dialog opened">Close</button>
+            <!-- Theme: the editor's own colours. Close lives in the footer (Cancel) and on Esc. -->
+            <div class="settings-seg settings-theme-switch" role="radiogroup" aria-label="Theme">${themeBtns}</div>
           </div>
           
           <!-- Modal Content: Vertical Navigation + Panels Container -->
@@ -2840,6 +2842,17 @@ function openSettings() {
               <div class="settings-tab-panel" id="panel-general" style="display:flex; flex-direction:column; gap:14px;">
                 <section style="display:flex; flex-direction:column; gap:8px;">
                   <h3 style="margin:0 0 4px; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600;">View Settings</h3>
+                  <!-- Interface size (ui-scale.js): Adflow's own interface only. The
+                       board keeps true pixels, so ads and 100% zoom never change. -->
+                  <div class="settings-row" title="Make Adflow's toolbar, panels, menus and dialogs larger or smaller. Your ads are never affected: the board keeps true pixels, so 100% zoom still shows an ad at its real size" style="display:flex; align-items:center; gap:12px; padding:8px 10px; border-radius:6px;">
+                    <span style="flex:1; display:flex; flex-direction:column; gap:2px;">
+                      <span style="font-size:12px; color:var(--text-main);">Interface size</span>
+                      <span style="font-size:10px; color:var(--text-muted);">Adflow’s own interface — never your ads.</span>
+                    </span>
+                    <div class="settings-seg" id="set-ui-scale" role="radiogroup" aria-label="Interface size">
+                      ${(typeof UI_SCALE_OPTIONS !== 'undefined' ? UI_SCALE_OPTIONS : [1]).map(v => `<button type="button" class="settings-scale-btn${v === tempSettings.uiScale ? ' active' : ''}" data-scale="${v}" role="radio" aria-checked="${v === tempSettings.uiScale}">${Math.round(v * 100)}%</button>`).join('')}
+                    </div>
+                  </div>
                   ${row('set-rulers', 'Show rulers & guides', tempSettings.showRulers)}
                   ${row('set-crop', 'Crop to Canvas', tempSettings.cropToCanvas, 'Hide anything placed outside the canvas bounds while you work.')}
                   ${row('set-temp-top', 'Temporarily on top during drag', tempSettings.tempTopDuringDrag, 'Temporarily bring the dragged layer to the front layer during dragging.')}
@@ -2897,10 +2910,9 @@ function openSettings() {
                   </div>
                 </section>
 
-                <section style="display:flex; flex-direction:column; gap:12px; border-top:1px solid var(--border-light); padding-top:14px;">
-                  <h3 style="margin:0 0 4px; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600;">Theme</h3>
-                  
-                  <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px;">${themeBtns}</div>
+                <section style="display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--border-light); padding-top:14px;">
+                  <h3 style="margin:0 0 4px; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600;">This Dialog</h3>
+                  ${row('settings-preview-toggle', 'Preview changes instantly', true, 'Apply changes to the editor as you make them, so you can judge them before saving. Cancel or Esc puts everything back.')}
                 </section>
               </div>
               
@@ -3014,10 +3026,10 @@ function openSettings() {
           
           <!-- Modal Footer: Save and Cancel with Preview option -->
           <div class="modal-foot" style="border-top:1px solid var(--border-light); background:var(--bg-panel); flex-shrink:0; display:flex; align-items:center; justify-content:space-between; width:100%;">
-            <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-main); cursor:pointer; user-select:none; margin:0;">
-              <input type="checkbox" id="settings-preview-toggle" title="Apply changes to the editor as you make them, so you can judge them before saving" checked style="margin:0;" />
-              <span>Preview changes instantly</span>
-            </label>
+            <button class="btn" id="settings-changelog" title="See what changed in this and previous versions of Adflow" style="display:inline-flex; align-items:center; gap:6px;">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+              <span>Changelog</span>
+            </button>
             <div style="display:flex; gap:8px;">
               <button class="btn" id="settings-cancel" title="Close without keeping any change made since the dialog opened">Cancel</button>
               <button class="btn primary" id="settings-save" title="Apply these settings and close">Save Changes</button>
@@ -3051,6 +3063,7 @@ function openSettings() {
 
       document.body.className = themeBodyClass(state.theme);
       syncAdflowLogos();
+      if (typeof applyUiScale === 'function') applyUiScale(tempSettings.uiScale);
 
       if (state.activeCanvasId) {
         const activeCanvas = state.canvases.find(c => c.id === state.activeCanvasId);
@@ -3085,6 +3098,7 @@ function openSettings() {
 
     document.body.className = themeBodyClass(state.theme);
     syncAdflowLogos();
+    if (typeof applyUiScale === 'function') applyUiScale(initialSettings.uiScale);
 
     if (state.activeCanvasId) {
       const activeCanvas = state.canvases.find(c => c.id === state.activeCanvasId);
@@ -3104,7 +3118,6 @@ function openSettings() {
   const escHandler = (e) => { if (e.key === 'Escape') closeFn(); };
   document.addEventListener('keydown', escHandler);
   bg.querySelector('#settings-cancel').addEventListener('click', closeFn);
-  bg.querySelector('#settings-close').addEventListener('click', closeFn);
   
   const btnChangelog = bg.querySelector('#settings-changelog');
   if (btnChangelog) {
@@ -3487,6 +3500,20 @@ function openSettings() {
       bg.querySelectorAll('.settings-theme-btn').forEach(b => {
         const active = b.dataset.theme === tempSettings.theme;
         b.classList.toggle('active', active);
+        b.setAttribute('aria-checked', String(active));
+      });
+      applyPreview();
+    });
+  });
+
+  // Interface size (ui-scale.js): previewed live like the theme, stored on Save.
+  bg.querySelectorAll('.settings-scale-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      tempSettings.uiScale = Number(btn.dataset.scale) || 1;
+      bg.querySelectorAll('.settings-scale-btn').forEach(b => {
+        const active = Number(b.dataset.scale) === tempSettings.uiScale;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-checked', String(active));
       });
       applyPreview();
     });
@@ -3516,6 +3543,8 @@ function openSettings() {
 
     // Persist Startup Mode Preference
     localStorage.setItem('adflow-startup-mode', tempSettings.startupMode);
+    // Interface size: stored per browser (ui-scale.js), carried by settings files.
+    if (typeof setUiScale === 'function') setUiScale(tempSettings.uiScale);
 
     // Apply theme change on body
     document.body.className = themeBodyClass(state.theme);

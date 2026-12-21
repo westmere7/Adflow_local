@@ -392,6 +392,7 @@ function buildAddCanvasPopup() {
       close();
     }
   });
+  popup.classList.add('ui-pop');   // interface size: scale from its anchor (ui-scale.js)
   document.body.appendChild(popup);
   return popup;
 }
@@ -1064,8 +1065,8 @@ function renderLinkControl() {
       `;
 
       menu.style.display = 'flex';
-      const mw = menu.offsetWidth || 180;
-      const mh = menu.offsetHeight || 120;
+      const mw = (menu.offsetWidth || 180) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
+      const mh = (menu.offsetHeight || 120) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
       let left = e.clientX, top = e.clientY;
       if (left + mw > window.innerWidth) left -= mw;
       if (top + mh > window.innerHeight) top -= mh;

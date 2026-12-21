@@ -886,7 +886,9 @@ function seqBarMouseMove(e) {
   // Ignore sub-threshold jitter entirely so a slightly-shaky click neither
   // moves the bar nor suppresses the popover.
   if (d.maxPx < 4) return;
-  const rawDelta = seqSnap((e.clientX - d.startX) / d.pxPerSec);
+  // The timeline sits in the scaled interface: a mouse movement in screen
+  // pixels is 1/scale of the timeline's own pixels (ui-scale.js).
+  const rawDelta = seqSnap((e.clientX - d.startX) / (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1) / d.pxPerSec);
 
   // Effective member list — the whole selection group, or just the grabbed
   // bar. One snapped delta is computed and clamped so NO member crosses an

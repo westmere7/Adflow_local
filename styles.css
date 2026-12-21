@@ -7301,3 +7301,75 @@ body.fullscreen-mode #app-update-banner { display: none !important; }
   font: 600 calc(10px / var(--z, 1)) / 1.2 system-ui, sans-serif;
   white-space: nowrap;
 }
+
+/* ---- Interface size (scripts/ui-scale.js) --------------------------------
+   Scales Adflow's own interface, never the ads. The board gets the exact
+   inverse zoom, so it renders at true pixels and its mouse maths is untouched.
+   Only active while <html> has .ui-scaled (a size other than 100%). */
+html.ui-scaled .app {
+  zoom: var(--ui-scale);
+  /* vh is not compensated for zoom (percentages are): divide so the scaled
+     layout still fills the window's height exactly. */
+  height: calc(100vh / var(--ui-scale));
+}
+html.ui-scaled .canvas-viewport .canvas-area {
+  zoom: calc(1 / var(--ui-scale));
+}
+html.ui-scaled body.preview-active .canvas-viewport,
+html.ui-scaled body.preview-active .workspace {
+  height: calc(100vh / var(--ui-scale));
+}
+/* Dialogs fill the window, so zoom scales them and keeps them centred. */
+html.ui-scaled .modal-bg,
+html.ui-scaled .canvas-notification {
+  zoom: var(--ui-scale);
+}
+/* Dialogs cap their size with vw/vh (inline, per dialog), which zoom inflates:
+   one cap for all of them, divided by the scale, keeps every dialog inside the
+   window. !important because the per-dialog caps are inline styles. */
+html.ui-scaled .modal-bg .modal {
+  max-width: calc(95vw / var(--ui-scale)) !important;
+  max-height: calc(90vh / var(--ui-scale)) !important;
+}
+/* Popups placed by script at a mouse or button position: scale from the
+   anchor corner, so the position script computed stays correct. */
+html.ui-scaled .ui-pop,
+html.ui-scaled #ctx-menu,
+html.ui-scaled #color-picker-modal,
+html.ui-scaled .anchored-menu,
+html.ui-scaled .seq-popover,
+html.ui-scaled .seq-drag-tip,
+html.ui-scaled #asset-hover-preview {
+  scale: var(--ui-scale);
+  transform-origin: top left;
+}
+
+/* Settings dialog: interface size buttons and the theme switch in the header. */
+.settings-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--border-light);
+  border-radius: 7px;
+  background: var(--bg-input);
+}
+.settings-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-label);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.settings-seg button:hover { color: var(--text-bright); background: var(--overlay-hover); }
+.settings-seg button.active {
+  background: var(--accent-base);
+  color: var(--text-on-accent);
+}
+.settings-seg button svg { flex-shrink: 0; }

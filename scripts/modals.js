@@ -606,6 +606,7 @@ async function openWebpCompressionModal(el) {
   let scale = 1;
   let isPanning = false;
   let startX = 0, startY = 0;
+  let panUi = 1;   // interface scale captured when a pan starts (ui-scale.js)
   let translateX = 0, translateY = 0;
 
   const updateTransform = () => {
@@ -767,16 +768,19 @@ async function openWebpCompressionModal(el) {
   viewport.addEventListener('mousedown', (e) => {
     if (scale <= 1) return;
     isPanning = true;
-    startX = e.clientX - translateX;
-    startY = e.clientY - translateY;
+    // Dialogs are scaled with the interface (ui-scale.js): the translate is in
+    // the dialog's own pixels, so screen movement is divided by the scale.
+    panUi = (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
+    startX = e.clientX - translateX * panUi;
+    startY = e.clientY - translateY * panUi;
     updateTransform();
     e.preventDefault();
   });
 
   const onMouseMove = (e) => {
     if (!isPanning) return;
-    translateX = e.clientX - startX;
-    translateY = e.clientY - startY;
+    translateX = (e.clientX - startX) / panUi;
+    translateY = (e.clientY - startY) / panUi;
     updateTransform();
   };
 
@@ -1259,9 +1263,10 @@ function openImageCropModal(el) {
     e.preventDefault();
     const sx = e.clientX, sy = e.clientY;
     const ix = cropPx.x, iy = cropPx.y;
+    const ui = (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);   // the dialog is scaled with the interface
     const onMove = (ev) => {
-      cropPx.x = Math.max(0, Math.min(canvas.width  - cropPx.w, ix + ev.clientX - sx));
-      cropPx.y = Math.max(0, Math.min(canvas.height - cropPx.h, iy + ev.clientY - sy));
+      cropPx.x = Math.max(0, Math.min(canvas.width  - cropPx.w, ix + (ev.clientX - sx) / ui));
+      cropPx.y = Math.max(0, Math.min(canvas.height - cropPx.h, iy + (ev.clientY - sy) / ui));
       positionCropRect();
     };
     const onUp = () => {
@@ -1280,8 +1285,9 @@ function openImageCropModal(el) {
       const sx = e.clientX, sy = e.clientY;
       const init = { ...cropPx };
       const MIN = 20;
+      const ui = (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);   // the dialog is scaled with the interface
       const onMove = (ev) => {
-        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        const dx = (ev.clientX - sx) / ui, dy = (ev.clientY - sy) / ui;
         let nx = init.x, ny = init.y, nw = init.w, nh = init.h;
         if (corner.includes('w')) {
           nx = Math.max(0, Math.min(init.x + dx, init.x + init.w - MIN));

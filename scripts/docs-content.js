@@ -446,8 +446,10 @@ const DOCS_SECTIONS = [
         <p><b>File → New Project…</b> lets you pick which canvas sizes to include, the project name, ClickTag URL, default canvas background, and ad-weight limit (default 150 KB — the industry standard).</p>
       `},
       { id: 'settings', title: 'App settings', body: `
-        <p><b>File → Settings</b>: theme (<b>Adflow</b>, the default dark palette, or <b>Light</b>), rulers, snapping, Crop to Canvas (also a toggle on the right-click menu of an empty spot on the board, and under a canvas's <b>Guides &amp; Views</b>), history limit, autosave behaviour. <b>File → Project Settings</b> covers per-project options (name, ClickTag, weight limit).</p>
-        <p>The theme changes Adflow's own interface only — never your ad. Switching to Light also swaps the Adflow wordmark for its light-background variant everywhere it appears.</p>
+        <p><b>File → Settings</b>: interface size, rulers, snapping, Crop to Canvas (also a toggle on the right-click menu of an empty spot on the board, and under a canvas's <b>Guides &amp; Views</b>), history limit, autosave behaviour. <b>File → Project Settings</b> covers per-project options (name, ClickTag, weight limit).</p>
+        <p><b>Theme</b> is the switch in the dialog's header: <b>Adflow</b> (moon, the default dark palette) or <b>Light</b> (sun). It changes Adflow's own interface only — never your ad. Switching to Light also swaps the Adflow wordmark for its light-background variant everywhere it appears. <b>Changelog</b> is at the bottom left of the dialog. To close it, use <b>Cancel</b> or Esc (both put back anything not saved) or <b>Save Changes</b>.</p>
+        <p><b>Interface size</b> (General &amp; View): 80%, 90%, 100%, 110%, 125% or 150%. It makes Adflow's toolbar, panels, tab bar, timeline, menus and dialogs larger or smaller. It never touches your ads: the board is kept at true pixels, so at 100% board zoom an ad still shows at its real size, and exports, previews and the Preview Portal are exactly the same at every interface size. Things drawn on the board itself (canvas labels, the Full preview bar, rulers) keep their size too. It is remembered per browser and travels in settings files, not in .flow projects. Large sizes need a wide window: 150% on a 1600px-wide window leaves about as much room as a 1070px one.</p>
+        <p><b>Preview changes instantly</b> (General &amp; View, under <b>This Dialog</b>) applies changes while you make them so you can judge them before saving; turn it off to see them only after Save Changes.</p>
         <p><b>Backup &amp; Transfer</b> saves your settings to a file and loads them back. The file holds everything in the Settings dialog, your saved colours and gradients, the Auto-Resize settings (the gear beside Auto-resize), view toggles such as Safezones, Outline Mode and Preview current only, remembered placements, the startup preference, favourite animations, the ad server choice, the Distribute and Frame Sync options, and other remembered choices such as panel layout — and, if you tick it, the base project. Projects, autosave and Open Recent are not in it; save <code>.flow</code> files for those. Importing replaces your settings (the dialog values, saved colours, Auto-Resize settings, view toggles and remembered choices), <i>adds</i> the file's placements to yours (one for the same canvas size and role is replaced), and replaces the base project if the file carries one. Panel layout choices apply the next time Adflow opens.</p>
       `},
       { id: 'startup-templates-docs', title: 'Startup Templates', body: `
@@ -906,6 +908,14 @@ function renderDocsPanel(bg, activeSecId, activeSubId) {
 document.getElementById('menu-help-documentation').addEventListener('click', openDocumentation);
 
 const CHANGELOG_DATA = [
+  {
+    version: 'v0.67.0',
+    date: 'December 2026 — Engine v3.0',
+    items: [
+      "Interface Size: Settings ▸ General & View has an Interface size choice — 80%, 90%, 100%, 110%, 125% or 150% — that makes Adflow's toolbar, panels, tab bar, timeline, menus and dialogs larger or smaller. Your ads are never affected: the board is kept at true pixels, so at 100% zoom an ad still shows at its real size, and HTML5 and PNG exports come out byte-for-byte identical at every interface size. It previews live with Preview changes instantly, is remembered per browser, and travels in settings files (not in .flow projects). Menus, the colour picker and dialogs scale too and still open where you click; dialogs stay inside the window at every size; dragging timeline bars still follows the mouse exactly.",
+      "Settings dialog: the theme switch (Adflow with a moon, Light with a sun) is in the header, where the Close button was — close with Cancel, Esc or Save Changes. Changelog moved to the bottom left, and Preview changes instantly is now a setting in General & View (This Dialog)."
+    ]
+  },
   {
     version: 'v0.66.0',
     date: 'December 2026 — Engine v3.0',

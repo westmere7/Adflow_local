@@ -479,8 +479,8 @@ document.addEventListener('contextmenu', (e) => {
       <div class="ctx-item" id="ctx-reset-settings">⟲ Reset Settings</div>
     `;
     menu.style.display = 'flex';
-    const mw = menu.offsetWidth;
-    const mh = menu.offsetHeight;
+    const mw = (menu.offsetWidth) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
+    const mh = (menu.offsetHeight) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
     let left = e.clientX, top = e.clientY;
     if (left + mw > window.innerWidth) left -= mw;
     if (top + mh > window.innerHeight) top -= mh;
@@ -997,8 +997,8 @@ document.addEventListener('contextmenu', (e) => {
   menu.innerHTML = html;
   menu.style.display = 'flex';
 
-  const mw = menu.offsetWidth;
-  const mh = menu.offsetHeight;
+  const mw = (menu.offsetWidth) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
+  const mh = (menu.offsetHeight) * (typeof uiScaleFactor === 'function' ? uiScaleFactor() : 1);
   let left = e.clientX, top = e.clientY;
   if (left + mw > window.innerWidth) left -= mw;
   if (top + mh > window.innerHeight) top -= mh;
@@ -2260,7 +2260,7 @@ let _appUpdatePollTimer = null;
 // Do not put a version string anywhere else. Three of them had already drifted
 // apart when this was written.
 // ---------------------------------------------------------------------------
-const APP_VERSION_FALLBACK = 'v0.66.0';
+const APP_VERSION_FALLBACK = 'v0.67.0';
 
 function getAppVersion() {
   return (typeof _appBootVersion === 'string' && _appBootVersion) ? _appBootVersion : APP_VERSION_FALLBACK;
