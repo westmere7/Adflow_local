@@ -2238,6 +2238,17 @@ async function addCanvasAssetsToZip(c, zip) {
   }
 }
 
+// The name exported files start with: the project's name, and in a project
+// with several tabs the tab's name too, so two tabs that share sizes can be
+// exported into one folder without overwriting each other. A project with one
+// tab exports under exactly the names it always did.
+function exportProjectBaseName(fallback = 'Ad') {
+  const proj = state.projectName || fallback;
+  if (typeof hasProjectTabs !== 'function' || !hasProjectTabs(state) || state.tabs.length < 2) return proj;
+  const tab = state.tabs.find(t => t.id === state.activeTabId);
+  return tab && tab.name ? `${proj}_${tab.name}` : proj;
+}
+
 // Shared single-canvas exporters — used by the Canvas Properties panel
 // buttons, the canvas right-click context menu, and the Export dialogue.
 // `options.filenamePrefix` overrides the auto-derived safe project name
@@ -2248,7 +2259,7 @@ async function addCanvasAssetsToZip(c, zip) {
 async function exportCanvasAsZip(c, options = {}) {
   if (typeof JSZip === 'undefined') { showAdflowAlert('JSZip is not loaded.'); return; }
   const zip = new JSZip();
-  const projName = state.projectName || 'Ad';
+  const projName = exportProjectBaseName('Ad');
   const fallbackSafe = projName.replace(/[^a-zA-Z0-9_-]/g, '_');
   const prefix = (options.filenamePrefix && String(options.filenamePrefix).trim())
     ? String(options.filenamePrefix).trim().replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -2576,7 +2587,7 @@ async function exportCanvasAsPng(c, options = {}) {
       img.src = svgUrl;
     });
 
-    const projName = state.projectName || 'Ad';
+    const projName = exportProjectBaseName('Ad');
     const fallbackSafe = projName.replace(/[^a-zA-Z0-9_-]/g, '_');
     const prefix = (options.filenamePrefix && String(options.filenamePrefix).trim())
       ? String(options.filenamePrefix).trim().replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -3774,8 +3785,12 @@ async function calculateCanvasZipSize(c, versionIdx) {
   return parseFloat((blob.size / 1024).toFixed(1));
 }
 
-function openExportModal() {
-  const projName = state.projectName || 'Ad';
+function openExportModal(reopen = {}) {
+  const projName = exportProjectBaseName('Ad');
+  // Project tabs: an export always covers ONE tab. With several, the dialog
+  // asks which — the sizes, frames and versions below are that tab's.
+  const exportTabs = (typeof hasProjectTabs === 'function' && hasProjectTabs(state) && state.tabs.length > 1) ? state.tabs : null;
+  const escTab = (t) => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const defaultPrefix = projName.replace(/[^a-zA-Z0-9_-]/g, '_');
   const flaggedFrameCount = (state.frames || []).filter(f => f.skip).length;
   const dm = state.dataMerge;
@@ -3864,6 +3879,16 @@ function openExportModal() {
       .exp-frame-chip.skipped { border-style:dashed; }
       .exp-frame-chip.on { background:var(--accent-base); border-color:var(--accent-base); color:#fff; }
     </style>
+    ${exportTabs ? `
+    <div class="exp-head" style="grid-template-columns:minmax(0, 1fr) minmax(0, 3fr); margin-bottom:12px;">
+      <div>
+        <label class="exp-lbl" for="exp-tab">Tab</label>
+        <select class="exp-ctl" id="exp-tab" title="Which tab of this project to export. Each tab is its own set of ads">
+          ${exportTabs.map(t => `<option value="${escTab(t.id)}" ${t.id === state.activeTabId ? 'selected' : ''}>${escTab(t.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="exp-note" id="exp-tab-note" style="align-self:end; margin:0 0 8px;"></div>
+    </div>` : ''}
     <div class="exp-head">
       <div>
         <label class="exp-lbl" for="exp-filename">Filename prefix</label>
@@ -4709,6 +4734,31 @@ function openExportModal() {
     // just its zip, no longer wrapped in a second one.
     await saveExportFileSet(adFiles, `${safePrefix || 'exported_ads'}.zip`, { title: `Choose a folder for ${adFiles.length} HTML5 ZIPs` });
   });
+
+  // Project tabs: picking another tab opens it in the editor and rebuilds this
+  // dialog for it, keeping the chosen format.
+  const tabSel = modalBg.querySelector('#exp-tab');
+  if (tabSel) {
+    const tabNote = modalBg.querySelector('#exp-tab-note');
+    const syncTabNote = () => {
+      if (!tabNote) return;
+      tabNote.textContent = formatSel.value === 'portal'
+        ? 'The preview portal file holds this one tab only. Export it again for each tab you want to share.'
+        : 'Exports cover one tab at a time. The sizes, frames and versions below are this tab\'s.';
+    };
+    syncTabNote();
+    formatSel.addEventListener('change', syncTabNote);
+    tabSel.addEventListener('change', () => {
+      const fmt = formatSel.value;
+      modalBg.remove();
+      if (typeof switchProjectTab === 'function') switchProjectTab(tabSel.value);
+      openExportModal({ format: fmt });
+    });
+  }
+  if (reopen.format && formatSel.querySelector(`option[value="${reopen.format}"]`) && formatSel.value !== reopen.format) {
+    formatSel.value = reopen.format;
+    formatSel.dispatchEvent(new Event('change'));
+  }
 }
 
 document.getElementById('menu-file-export')?.addEventListener('click', openExportModal);
@@ -5003,7 +5053,7 @@ async function dmExportAllVersionsStreaming(selectedCanvases = state.canvases, f
   if (!dm || !dm.rows.length) { showAdflowAlert('No versions to export. Import a data sheet first.'); return; }
   
   const keyCol = (dm.keyColumn && dm.columns.includes(dm.keyColumn)) ? dm.keyColumn : dm.columns[0];
-  const safeProj = (filenamePrefix || state.projectName || 'Ad').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeProj = (filenamePrefix || exportProjectBaseName('Ad')).replace(/[^a-zA-Z0-9_-]/g, '_');
   const outerName = `${safeProj}_all_versions.zip`;
 
   // 0. Desktop app: straight into a folder, one subfolder per version, streamed
@@ -5760,6 +5810,9 @@ async function buildPortalPackState(canvases, plan = portalPackPlan(), includeSk
   s.clipboard = null;
   s.previewCurrentOnly = false;
   delete s.history; delete s.historyIndex; delete s.isTemplate; delete s.user;
+  // Project tabs: the pack holds the ads of the tab being exported, so the
+  // portal must not offer the other tabs (their ads were never rendered).
+  delete s.tabs; delete s.activeTabId;
   delete s._exportIncludeSkippedFrames;
   if (typeof stripLegacyCloudFields === 'function') stripLegacyCloudFields(s);
   return s;
@@ -5863,7 +5916,7 @@ async function buildPortalPackFile(canvases, onProgress, opts = {}) {
 
 async function exportPreviewPortalFile(canvases, filenamePrefix, opts = {}) {
   if (!canvases || !canvases.length) { showAdflowAlert('No ads selected.'); return; }
-  const safePrefix = (filenamePrefix || state.projectName || 'RMIT_ad').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safePrefix = (filenamePrefix || exportProjectBaseName('RMIT_ad')).replace(/[^a-zA-Z0-9_-]/g, '_');
   const suggestedName = `${safePrefix}-preview.html`;
 
   // Ask where first: building takes a few seconds, and the save dialog has to

@@ -7,16 +7,16 @@
   <link rel="icon" type="image/png" sizes="32x32" href="data/Elements/favicon-32x32.png" />
   
   <!-- UI fonts (Inter, Outfit) — self-hosted in data/fonts/ui/, no Google Fonts request -->
-  <link rel="stylesheet" href="data/fonts/ui/ui-fonts.css?v=0.65.29" />
+  <link rel="stylesheet" href="data/fonts/ui/ui-fonts.css?v=0.66.0" />
   
   <!-- JSZip for unzipping .flow files — vendored in lib/, no CDN -->
-  <script src="lib/jszip.min.js?v=0.65.29"></script>
+  <script src="lib/jszip.min.js?v=0.66.0"></script>
 
   <!-- The app's real stylesheet, so this portal shares the editor's palette,
        themes, buttons and dialogs instead of maintaining a parallel look.
        Loaded BEFORE the page-specific block below so the portal's own layout
        rules can still override where they must. -->
-  <link rel="stylesheet" href="styles.css?v=0.65.29" />
+  <link rel="stylesheet" href="styles.css?v=0.66.0" />
 
   <style>
     /* This page's layout was written against its own palette names. Rather than
@@ -819,13 +819,13 @@
   <!-- LOAD WORKSPACE ENGINE SCRIPTS
        ?v= is bumped with each release (same as index.html) so reviewers'
        browsers never pair stale engine scripts with new inline portal code. -->
-  <script src="scripts/numeric-wheel.js?v=0.65.29"></script>
-  <script src="scripts/render-runtime.js?v=0.65.29"></script>
-  <script src="scripts/auto-arrange-config.js?v=0.65.29"></script>
-  <script src="scripts/auto-resize-engine.js?v=0.65.29"></script>
-  <script src="scripts/data-merge.js?v=0.65.29"></script>
-  <script src="scripts/font-subset.js?v=0.65.29"></script>
-  <script src="scripts/export-pipeline.js?v=0.65.29"></script>
+  <script src="scripts/numeric-wheel.js?v=0.66.0"></script>
+  <script src="scripts/render-runtime.js?v=0.66.0"></script>
+  <script src="scripts/auto-arrange-config.js?v=0.66.0"></script>
+  <script src="scripts/auto-resize-engine.js?v=0.66.0"></script>
+  <script src="scripts/data-merge.js?v=0.66.0"></script>
+  <script src="scripts/font-subset.js?v=0.66.0"></script>
+  <script src="scripts/export-pipeline.js?v=0.66.0"></script>
 
   <!-- MAIN PREVIEW ENGINE PORTAL -->
   <script>
@@ -937,6 +937,7 @@
     if (btnNextFrame) btnNextFrame.onclick = () => cycleSelect(selectFrame, 1);
     if (btnPrevVersion) btnPrevVersion.onclick = () => cycleSelect(selectVersion, -1);
     if (btnNextVersion) btnNextVersion.onclick = () => cycleSelect(selectVersion, 1);
+
     
     let isPlaying = true;
     // Stop: banners frozen mid-play, wherever they were. A sub-state of
@@ -1800,7 +1801,6 @@
         downloadAllBtn.style.display = (state.canvases && state.canvases.length > 0) ? 'inline-flex' : 'none';
       }
       
-      
       // 2. Timeline Selector
       showingStaticFallback = false;   // a newly loaded project starts animated
       repopulateFrameSelect();
@@ -1975,6 +1975,12 @@
           }
         }
         loadedState.assets = newAssets;
+        // Project tabs: this portal shows ONE set of ads — the tab that was
+        // open when the project was saved. The other tabs are dropped here;
+        // to share another tab, open it in Adflow and export its preview file
+        // (the Export dialog asks which tab).
+        delete loadedState.tabs;
+        delete loadedState.activeTabId;
         
         // Save state globally
         window.state = loadedState;

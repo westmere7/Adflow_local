@@ -460,6 +460,7 @@ function renderImmediate(skipProps = false) {
   // threading. updateProjectTitle lives in project-io.js (loads later; render()
   // only runs after boot).
   if (typeof updateProjectTitle === 'function') updateProjectTitle();
+  if (typeof renderProjectTabBar === 'function') renderProjectTabBar();
   const clicktagEl = document.getElementById('clicktag');
   if (clicktagEl && document.activeElement !== clicktagEl) {
     clicktagEl.value = state.clickTag || 'https://www.rmit.edu.au/';

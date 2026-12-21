@@ -434,6 +434,14 @@ const DOCS_SECTIONS = [
         <p><b>Every save also saves to the browser</b> — Ctrl+S, Save As…, even a cancelled save dialog — so the copy in this browser never falls behind the file. If you close the tab or the app with changes that are in no file, Adflow asks first. Your work is still kept in the browser either way; the question is only whether you meant to leave it out of a file.</p>
         <p><b>Open Recent</b> in the File menu shows your last manually-saved projects.</p>
       `},
+      { id: 'project-tabs', title: 'Project tabs', body: `
+        <p>A project can hold several <b>tabs</b>, like the sheets of a workbook. Each tab is a complete, separate ad set: its own canvases and sizes, frames, layers, link groups, data sheet and versions, guides, ClickTag, asset library, zoom and scroll, and its own undo history. Nothing connects one tab to another, so switching tabs is like opening another project. All the tabs are saved together in the one <code>.flow</code> file. The project name, its settings (ad-weight limit, compression, preferences) and the stored image data are shared.</p>
+        <p><b>The tab bar</b> sits above the board. Click a tab to switch. <b>+</b> adds a new tab: an empty ad set in the same sizes as the tab you're on, with the RMIT library. Each tab has a <b>⋯</b> button (the same menu opens on right-click): <b>Rename…</b>, <b>Duplicate</b> (a full, independent copy of the tab's ads, starting its own undo history), <b>New Tab</b>, <b>Move Left / Move Right</b> and <b>Delete Tab</b>. Double-click a tab to rename it, and drag tabs to reorder them. <b>New Tab</b> and <b>Duplicate Tab</b> are also in the <b>Project</b> section of the main menu.</p>
+        <p><b>Undo</b> (Ctrl+Z) only undoes what was done in the tab on screen, and each tab keeps its undo steps when you switch away. Tab operations are not undo steps. Deleting a tab asks first, and the message that follows has an <b>Undo</b> button. Until you close Adflow, any tab's <b>⋯</b> menu can also <b>Restore</b> the last deleted tab, back in its old place. A project always keeps at least one tab.</p>
+        <p><b>Copy and paste</b> work between tabs. Pasted layers arrive unlinked, because a link group belongs to the tab it was made in. <b>Exports</b> (HTML5, PNG, video, GIF, the Preview Portal file, all versions) cover one tab at a time. In a project with more than one tab, the <b>Export</b> dialog starts with a <b>Tab</b> picker: choose the tab to export, and the dialog switches to it, keeping the format you picked, with that tab's sizes, frames and versions. A Preview Portal file holds one tab only, so export one per tab you want to share. Exported file names start with the project name and then the tab name (e.g. <code>RMIT_ad_Retargeting_300x250.zip</code>), so two tabs with the same sizes can be exported into one folder. The <b>(this tab)</b> note on ClickTag in Project Settings is a reminder that each tab has its own.</p>
+        <p><b>Preview Portal and Batch Operation</b> work with one tab: opening a project with several tabs there shows the tab that was open when it was saved. To share another tab, open it and export its Preview Portal file. The <b>*</b> after the file name tracks every tab: an edit in any tab sets it, while switching tabs does not.</p>
+        <p>A project that never had a second tab is saved exactly as before. An older Adflow can open a project with tabs: it shows the tab that was open when it was saved, and keeps the other tabs when it saves.</p>
+      `},
       { id: 'new-project-wizard', title: 'New Project wizard', body: `
         <p><b>File → New Project…</b> lets you pick which canvas sizes to include, the project name, ClickTag URL, default canvas background, and ad-weight limit (default 150 KB — the industry standard).</p>
       `},
@@ -898,6 +906,15 @@ function renderDocsPanel(bg, activeSecId, activeSubId) {
 document.getElementById('menu-help-documentation').addEventListener('click', openDocumentation);
 
 const CHANGELOG_DATA = [
+  {
+    version: 'v0.66.0',
+    date: 'December 2026 — Engine v3.0',
+    items: [
+      "Project Tabs: a project can now hold several tabs, like the sheets of a workbook, all saved in one .flow file. Each tab is a separate ad set with its own canvases, frames, layers, link groups, data sheet, guides, ClickTag, asset library, zoom and scroll, and its own undo history, so switching tabs is like opening another project. The tab bar above the board has + for a new tab (an empty ad set in the same sizes), and a ⋯ menu on each tab (also on right-click) to rename, duplicate, add, move or delete it. Double-click renames; drag reorders. Ctrl+Z only undoes what was done in the tab on screen. A deleted tab can be brought back from the Undo in the message that follows, or from any tab's menu until Adflow is closed. Copy and paste work across tabs (pasted layers arrive unlinked). Exports cover one tab: with several tabs the Export dialog starts with a Tab picker, and file names include the tab name. A Preview Portal file holds the one tab picked; opened in the Preview Portal or Batch Operation, a project with tabs shows the tab that was open when it was saved. The * after the file name tracks every tab, while switching tabs does not set it. A project that never had a second tab saves, undoes and exports exactly as before, and an older Adflow opens a project with tabs on its open tab and keeps the others when it saves.",
+      "Paste: layers pasted where their link group does not exist (another tab or another project) now arrive unlinked instead of pointing at a missing group.",
+      "Messages now appear just below the tab bar instead of over it, and the Outline mode legend moved down to clear it."
+    ]
+  },
   {
     version: 'v0.65.29',
     date: 'November 2026 — Engine v3.0',

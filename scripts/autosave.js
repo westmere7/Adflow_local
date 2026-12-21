@@ -216,6 +216,10 @@ async function restoreAutosave() {
   try {
     const rec = await _idbGet(AUTOSAVE_KEY);
     if (rec && rec.state && Array.isArray(rec.state.canvases) && rec.state.canvases.length) {
+      // Object.assign keeps keys the record lacks, so the tabs of whatever was
+      // open before must go first or they would be grafted onto this project.
+      delete state.tabs;
+      delete state.activeTabId;
       Object.assign(state, rec.state);
       // Autosaves written by older builds may reference the brand logo with the
       // wrong letter case (see normalizeBrandAssetCase in project-io.js).
@@ -280,6 +284,7 @@ async function restoreAutosave() {
         historyIndex = -1;
         pushHistory();
       }
+      if (typeof prepareLoadedProjectTabs === 'function') prepareLoadedProjectTabs();
       return true;
     }
   } catch (e) { console.warn('Auto-save restore failed:', e); }
@@ -320,7 +325,10 @@ function restoreSnapshot(snapStr) {
     if (snap.frames        !== undefined) state.frames        = snap.frames;
     if (snap.activeFrameId !== undefined) state.activeFrameId = snap.activeFrameId;
     if (snap.dataMerge     !== undefined) state.dataMerge     = snap.dataMerge;
-    if (snap.projectName   !== undefined) state.projectName   = snap.projectName;
+    // The project name belongs to the whole project, and each tab keeps its own
+    // undo history: undoing in one tab must not rename the project back to
+    // what it was when that tab last changed. Without tabs it stays undoable.
+    if (snap.projectName   !== undefined && !(typeof hasProjectTabs === 'function' && hasProjectTabs(state))) state.projectName = snap.projectName;
     if (snap.clickTag      !== undefined) state.clickTag      = snap.clickTag;
     // NOTE: validationSettings / adSizeLimit are user PREFERENCES, not content.
     // They are no longer snapshotted (v0.20.4) and old snapshots' values are

@@ -410,19 +410,22 @@ function measureButtonWidth(el) {
 // the snapshot we just popped.
 let _restoringHistory = false;
 
-function pushHistory() {
-  if (_restoringHistory) return;
-  const snapshot = JSON.stringify({
-    canvases:          state.canvases,
-    frames:            state.frames,
-    activeCanvasId:    state.activeCanvasId,
-    activeFrameId:     state.activeFrameId,
-    selectedElementId: state.selectedElementId,
-    layerSelection:    state.layerSelection,
-    guides:            state.guides,
-    linkGroups:        state.linkGroups,
-    dataMerge:         state.dataMerge,
-    projectName:       state.projectName,
+// One undo step, as a string. `src` is the state, or (project tabs) a parked
+// tab's data, so a tab that was never opened can be given its baseline step.
+// The field list and order are those every undo history has always used, so
+// snapshots, saved histories and the file's "modified" marker are unchanged.
+function serializeHistorySnapshot(src = state) {
+  return JSON.stringify({
+    canvases:          src.canvases,
+    frames:            src.frames,
+    activeCanvasId:    src.activeCanvasId,
+    activeFrameId:     src.activeFrameId,
+    selectedElementId: src.selectedElementId,
+    layerSelection:    src.layerSelection,
+    guides:            src.guides,
+    linkGroups:        src.linkGroups,
+    dataMerge:         src.dataMerge,
+    projectName:       src.projectName,
     // clickTag is ad CONTENT (the exit URL baked into exports), so it is
     // undoable. Being in the snapshot also defeats the duplicate-skip below
     // so queueSizeUpdate() re-runs the URL validation when it changes.
@@ -430,8 +433,13 @@ function pushHistory() {
     // theme, ...) are deliberately NOT snapshotted: undo must never flip
     // the user's settings. Their save handlers call queueSizeUpdate()
     // directly when revalidation is needed.
-    clickTag:          state.clickTag
+    clickTag:          src.clickTag
   });
+}
+
+function pushHistory() {
+  if (_restoringHistory) return;
+  const snapshot = serializeHistorySnapshot(state);
   // Skip exact duplicates (e.g. a no-op drag).
   if (historyIndex >= 0 && history[historyIndex] === snapshot) return;
   // Drop any forward (redo) branch — making a new change invalidates redo.
@@ -479,27 +487,33 @@ function flushPendingHistory() {
 
 function getCappedHistory(limit) {
   const l = limit !== undefined ? limit : (state.savedHistoryLimit || 50);
-  if (history.length <= l) {
+  return capHistoryWindow(history, historyIndex, l);
+}
+
+// A window of at most `l` steps around `idx`, for any undo history (the one on
+// screen, or a parked project tab's).
+function capHistoryWindow(list, idx, l) {
+  if (list.length <= l) {
     return {
-      history: [...history],
-      historyIndex: historyIndex
+      history: [...list],
+      historyIndex: idx
     };
   }
 
-  // Choose a sliding window of size `l` around historyIndex
-  let start = historyIndex - Math.floor(l / 2);
+  // Choose a sliding window of size `l` around idx
+  let start = idx - Math.floor(l / 2);
   if (start < 0) {
     start = 0;
   }
   let end = start + l - 1;
-  if (end >= history.length) {
-    end = history.length - 1;
+  if (end >= list.length) {
+    end = list.length - 1;
     start = end - l + 1;
     if (start < 0) start = 0;
   }
 
-  const slicedHistory = history.slice(start, end + 1);
-  const newIndex = historyIndex - start;
+  const slicedHistory = list.slice(start, end + 1);
+  const newIndex = idx - start;
   return {
     history: slicedHistory,
     historyIndex: newIndex

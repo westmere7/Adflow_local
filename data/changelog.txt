@@ -1,6 +1,18 @@
 RMIT Adflow - Version & Changelog History
 
-v0.65.29 (Current) - November 2026 — Engine v3.0
+v0.66.0 (Current) - December 2026 — Engine v3.0
+- Project Tabs: several tabs per project, like workbook sheets, saved in one
+  .flow. Each tab is a separate ad set (canvases, frames, link groups, data
+  sheet, guides, ClickTag, asset library, view) with its own undo history.
+  Tab bar: + new tab, ⋯ menu (rename, duplicate, new, move, delete), double-
+  click rename, drag to reorder; deleted tabs restorable this session.
+  Export dialog: Tab picker (file names add the tab name); a Preview Portal
+  file holds one tab. Preview Portal and Batch open the tab that was open.
+  One-tab projects unchanged.
+- Paste: layers whose link group is not in the target arrive unlinked.
+- Messages and the Outline legend sit below the tab bar.
+
+v0.65.29 - November 2026 — Engine v3.0
 - Move FX Multi-segment: each step has Transition and Stay timings. Stay holds
   the layer at the waypoint (after arriving with Towards target on, before
   moving on with it off). Timeline: one FX bar with striped transitions, solid

@@ -1225,6 +1225,12 @@ function performPaste(parsedData, isPasteInPlace) {
         if (!groupMap[copy.groupId]) groupMap[copy.groupId] = uid();
         copy.groupId = groupMap[copy.groupId];
       }
+      // A link group exists only where it was made. Pasted into another
+      // project tab (or another project), the copy would point at a group
+      // that is not there, so it arrives unlinked instead.
+      if (copy.linkGroupId && !(state.linkGroups && state.linkGroups[copy.linkGroupId])) {
+        delete copy.linkGroupId;
+      }
       newIds.push(copy.id);
       return copy;
     });

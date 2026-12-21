@@ -128,8 +128,12 @@ async function createNewProject({ name, sizes, presetIndices, sizeLimitKb, bgCol
   if (compressFormat) {
     state.compressFormat = compressFormat;
   }
+  // A new project starts with one tab: none of the old project's tabs survive.
+  delete state.tabs;
+  delete state.activeTabId;
   state.canvases = canvases;
   state.activeCanvasId = canvases[0] ? canvases[0].id : null;
+  state.canvasSelection = [];
   state.frames = [{ id: 1, duration: 2 }];
   state.activeFrameId = 1;
   state.selectedElementId = null;
@@ -1044,8 +1048,8 @@ function openProjectSettingsDialog() {
 
         <div style="display:flex; gap:10px;">
           <div style="flex:1.8; min-width:0;">
-            <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600; display:block; margin-bottom:4px;">ClickTag URL</label>
-            <input type="url" id="ps-clicktag" value="${(state.clickTag || 'https://www.rmit.edu.au/').replace(/"/g, '&quot;')}" title="Default exit/landing page URL for all canvases" style="width:100%; background:var(--bg-input); border:1px solid var(--border-light); color:var(--text-main); border-radius:4px; padding:5px 8px; font-size:11px; outline:none;" />
+            <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600; display:block; margin-bottom:4px;">ClickTag URL${(typeof hasProjectTabs === 'function' && hasProjectTabs(state) && state.tabs.length > 1) ? ' <span style="text-transform:none; letter-spacing:0;">(this tab)</span>' : ''}</label>
+            <input type="url" id="ps-clicktag" value="${(state.clickTag || 'https://www.rmit.edu.au/').replace(/"/g, '&quot;')}" title="${(typeof hasProjectTabs === 'function' && hasProjectTabs(state) && state.tabs.length > 1) ? 'Default exit/landing page URL for all canvases in this tab. Each tab has its own' : 'Default exit/landing page URL for all canvases'}" style="width:100%; background:var(--bg-input); border:1px solid var(--border-light); color:var(--text-main); border-radius:4px; padding:5px 8px; font-size:11px; outline:none;" />
           </div>
           <div style="flex:1; min-width:0;">
             <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600; display:block; margin-bottom:4px;">Max ad size (KB)</label>

@@ -5020,6 +5020,12 @@ body.fullscreen-mode #ruler-h, body.fullscreen-mode #ruler-v, body.fullscreen-mo
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease, visibility 0.3s;
 }
 
+/* The editor has the 30px project tab bar under its toolbar; keep toasts
+   clear of it (the portals share this stylesheet and have no tab bar). */
+body:has(#project-tab-bar) .canvas-notification { top: 94px; }
+body.preview-active .canvas-notification,
+body.fullscreen-mode .canvas-notification { top: 64px; }
+
 .canvas-notification.show {
   transform: translate(-50%, 0);
   opacity: 1;
@@ -6147,9 +6153,124 @@ body.preview-active .canvas-viewport {
   min-height: 0;
 }
 
+/* ---- Project tabs (project-tabs.js) ------------------------------------
+   A slim strip above the board: one tab per independent ad set in the
+   project, like the sheets of a workbook. Hidden in preview and fullscreen. */
+.project-tab-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-light);
+  user-select: none;
+  min-width: 0;
+}
+body.preview-active .project-tab-bar,
+body.fullscreen-mode .project-tab-bar { display: none; }
+.project-tab-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.project-tab-strip::-webkit-scrollbar { display: none; }
+.project-tab {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  min-width: 150px;
+  max-width: 260px;
+  padding: 0 6px 0 14px;
+  /* Inactive tabs are real tabs, just muted: a tinted fill and an outline,
+     one step behind the active tab (which takes the board's colour). */
+  background: color-mix(in srgb, var(--bg-btn) 55%, var(--bg-panel));
+  border: 1px solid var(--border-light);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  color: var(--text-label);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.project-tab:not(.active):hover { background: var(--bg-btn); color: var(--text-main); }
+.project-tab.active {
+  background: var(--bg-body);
+  border-color: var(--border-light);
+  color: var(--text-bright);
+  font-weight: 600;
+  cursor: default;
+  margin-bottom: -1px;   /* sit over the strip's bottom border, like a sheet tab */
+  height: 25px;
+}
+.project-tab.active::before {
+  content: '';
+  position: absolute;
+  left: 8px; right: 8px; top: 0;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--accent-base);
+}
+.project-tab-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.project-tab-more {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.project-tab:hover .project-tab-more,
+.project-tab.active .project-tab-more,
+.project-tab-more:focus-visible { opacity: 1; }
+.project-tab-more:hover { background: var(--overlay-hover); color: var(--text-bright); }
+.project-tab.dragging { opacity: .45; }
+.project-tab.drop-before { box-shadow: inset 2px 0 0 var(--accent-base); }
+.project-tab.drop-after { box-shadow: inset -2px 0 0 var(--accent-base); }
+.project-tab-rename {
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--accent-base);
+  border-radius: 3px;
+  background: var(--bg-input);
+  color: var(--text-bright);
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+}
+.project-tab-add {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px; height: 22px;
+  margin: 0 0 3px 2px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-label);
+  cursor: pointer;
+}
+.project-tab-add:hover { background: var(--overlay-hover); color: var(--text-bright); }
+
 .outline-legend {
   position: absolute;
-  top: 24px;
+  top: 54px;   /* 24px below the 30px project tab bar */
   left: 24px;
   background: rgba(18, 20, 25, 0.88);
   backdrop-filter: blur(8px);

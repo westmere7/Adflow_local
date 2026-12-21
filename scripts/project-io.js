@@ -43,12 +43,15 @@ const _LEGACY_BRAND_ASSET_CASE = Object.freeze({
 });
 function normalizeBrandAssetCase(st) {
   if (!st || !Array.isArray(st.canvases)) return st;
-  st.canvases.forEach(c => {
+  const fix = (canvases) => (canvases || []).forEach(c => {
     (c.elements || []).forEach(el => {
       const fixed = _LEGACY_BRAND_ASSET_CASE[el.assetId];
       if (fixed) el.assetId = fixed;
     });
   });
+  fix(st.canvases);
+  // Parked project tabs (project-tabs-core.js) hold canvases of their own.
+  if (Array.isArray(st.tabs)) st.tabs.forEach(t => { if (t && t.data) fix(t.data.canvases); });
   return st;
 }
 
@@ -107,6 +110,27 @@ async function buildFlowBlob(isTemplate = false, opts = {}) {
       delete exportState.dataMerge.sort;
     }
 
+    // Project tabs: every parked tab gets the same template treatment, and none
+    // carries an undo history or a remembered view.
+    if (Array.isArray(exportState.tabs)) {
+      exportState.tabs.forEach(t => {
+        delete t.history; delete t.historyIndex; delete t.view;
+        const d = t.data;
+        if (!d) return;
+        d.selectedElementId = null;
+        d.layerSelection = [];
+        d.canvasSelection = [];
+        d.guides = [];
+        d.assetLibrary = [];
+        d.assetFolders = [];
+        if (d.dataMerge) {
+          d.dataMerge.activeVersion = null;
+          d.dataMerge.locked = false;
+          delete d.dataMerge.sort;
+        }
+      });
+    }
+
     if (forDefaultStartup) {
       // Identity, not content: a base project is a starting point, so it carries
       // no bound data version and no name — the New Project dialog names it.
@@ -132,6 +156,17 @@ async function buildFlowBlob(isTemplate = false, opts = {}) {
     if (settings.saveHistoryInProject !== true) {
       delete exportState.history;
       delete exportState.historyIndex;
+    }
+    // Parked project tabs carry their own undo histories: same switch, same cap.
+    if (Array.isArray(exportState.tabs)) {
+      exportState.tabs.forEach(t => {
+        if (settings.saveHistoryInProject !== true || !Array.isArray(t.history)) {
+          delete t.history; delete t.historyIndex;
+          return;
+        }
+        const c = capHistoryWindow(t.history, t.historyIndex, limit);
+        t.history = c.history; t.historyIndex = c.historyIndex;
+      });
     }
   }
 
@@ -205,7 +240,29 @@ let _flowFile = null;          // { projectId, handle, name, clean } once known
 let _flowFileLoaded = false;   // IndexedDB read at most once per page load
 
 function _currentProjectSnapshot() {
-  return historyIndex >= 0 ? history[historyIndex] : null;
+  const cur = historyIndex >= 0 ? history[historyIndex] : null;
+  if (typeof hasProjectTabs !== 'function' || !hasProjectTabs(state)) return cur;
+  // Project tabs: the project matches its file when every tab is at the undo
+  // step it was at then, and the tabs are the same ones, named and ordered the
+  // same. Which tab is on screen, and its zoom and scroll, do not count.
+  return {
+    tabs: state.tabs.map(t => ({
+      id: t.id,
+      name: t.name,
+      snap: t.id === state.activeTabId
+        ? cur
+        : ((Array.isArray(t.history) && t.historyIndex >= 0) ? (t.history[t.historyIndex] || null) : null)
+    }))
+  };
+}
+
+function _sameProjectSnapshot(a, b) {
+  if (a == null || b == null || typeof a === 'string' || typeof b === 'string') return a === b;
+  if (!Array.isArray(a.tabs) || !Array.isArray(b.tabs) || a.tabs.length !== b.tabs.length) return false;
+  return a.tabs.every((t, i) => {
+    const u = b.tabs[i];
+    return !!u && t.id === u.id && t.name === u.name && t.snap === u.snap;
+  });
 }
 
 async function _loadFlowFileRecord() {
@@ -250,7 +307,7 @@ function forgetProjectFlowFile() {
 // project, or one restored from before this existed) any undoable change counts.
 function isProjectModified() {
   const r = currentFlowRecord();
-  if (r && r.clean != null) return _currentProjectSnapshot() !== r.clean;
+  if (r && r.clean != null) return !_sameProjectSnapshot(_currentProjectSnapshot(), r.clean);
   return historyIndex > 0;
 }
 
@@ -595,6 +652,10 @@ async function loadProjectFromState(loadedState) {
   loadedState = JSON.parse(JSON.stringify(loadedState));
   delete loadedState.isTemplate;
 
+  // Object.assign keeps keys the loaded state lacks: drop the tabs of the
+  // project that was open, or they would be grafted onto this one.
+  delete state.tabs;
+  delete state.activeTabId;
   Object.assign(state, loadedState);
   delete state.isTemplate;
   // Snapshots written by the cloud-era build may carry share pointers and cloud
@@ -618,6 +679,7 @@ async function loadProjectFromState(loadedState) {
     historyIndex = -1;
     pushHistory();
   }
+  if (typeof prepareLoadedProjectTabs === 'function') prepareLoadedProjectTabs();
   // A different project, or another copy of this one: the next Save to File asks,
   // and what was just opened is the unmodified baseline.
   markProjectClean(null);
@@ -699,6 +761,23 @@ async function loadProjectFromBlob(file, customProjectName, existingProgress = n
         loadedState.dataMerge.locked = false;
         delete loadedState.dataMerge.sort;
       }
+      // Parked project tabs: the same clean-up, tab by tab.
+      if (Array.isArray(loadedState.tabs)) {
+        loadedState.tabs.forEach(t => {
+          if (!t) return;
+          delete t.history; delete t.historyIndex; delete t.view;
+          const d = t.data;
+          if (!d) return;
+          d.guides = [];
+          delete d.assetLibrary;
+          delete d.assetFolders;
+          if (d.dataMerge) {
+            d.dataMerge.activeVersion = null;
+            d.dataMerge.locked = false;
+            delete d.dataMerge.sort;
+          }
+        });
+      }
     }
   
     const newAssets = {};
@@ -728,6 +807,10 @@ async function loadProjectFromBlob(file, customProjectName, existingProgress = n
     const savedZoom = isTemplateFile ? undefined : loadedState.zoom;
   
     progress.setProgress(95, 'Syncing application assets...');
+    // Object.assign keeps keys the file lacks: drop the tabs of the project
+    // that was open, or they would be grafted onto this one.
+    delete state.tabs;
+    delete state.activeTabId;
     Object.assign(state, loadedState);
     delete state.isTemplate; // Always ensure isTemplate is removed at runtime
     // Files written by the cloud-era build may carry share pointers and cloud
@@ -761,6 +844,7 @@ async function loadProjectFromBlob(file, customProjectName, existingProgress = n
       historyIndex = -1;
       pushHistory();
     }
+    if (typeof prepareLoadedProjectTabs === 'function') prepareLoadedProjectTabs();
     // Opening a saved .flow adopts it, just as saving to it would: the header reads
     // "<file>.flow", Ctrl+S saves straight back to it (asking once for permission
     // to write), and the "*" tracks changes against what was opened. Not adopted:
@@ -1187,5 +1271,6 @@ async function syncRmitAssets() {
   }
 
   state.assetLibrary = [...nonRmitLibrary, ...rmitLibrary];
+  if (typeof shareRmitLibraryToTabs === 'function') shareRmitLibraryToTabs();
 }
 
