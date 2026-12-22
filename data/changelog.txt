@@ -11,6 +11,13 @@ v0.71.0 (Current) - December 2026 — Engine v3.0
   Adflow to its own MCP settings (never contains the key).
 - AI Agents (MCP) fixes: Move towards wording, forced link sync kept, version
   numbering as in Adflow, preview page loads from any address.
+- AI Agents (MCP) fixes: a picture set on a data-sheet photo changes that
+  version on every size; a locked version refuses agent changes; edits wait
+  for the background size check.
+- Data & Versions: the open window shows an agent's changes at once, and
+  closing it with Cancel no longer removes them; agents cannot change the
+  sheet while you have unsaved edits in it.
+- AI Agents (MCP): primer has the pixel crop, tagline and logo layout rules.
 
 v0.70.0 - December 2026 — Engine v3.0
 - AI Agents (MCP): agents can build and export a whole ad set - 36 tools

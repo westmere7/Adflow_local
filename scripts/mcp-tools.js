@@ -306,7 +306,7 @@
     {
       name: 'adflow_import_image',
       title: 'Import image',
-      description: 'Imports an image file (png, jpg, gif, webp, svg, bmp, avif) from a folder the user shared with agents, into the project. With layerId it replaces that image layer\'s picture; with canvasIds it adds a new image layer to each canvas, fitted to 80% of the canvas and centred (then adjust with adflow_update_layers). One undo step.',
+      description: 'Imports an image file (png, jpg, gif, webp, svg, bmp, avif) from a folder the user shared with agents, into the project. With layerId it replaces that image layer\'s picture (a data-version slot: the picture of the version on screen, on every size; other versions keep theirs); with canvasIds it adds a new image layer to each canvas, fitted to 80% of the canvas and centred (then adjust with adflow_update_layers). One undo step.',
       annotations: EDIT,
       readsFile: { arg: 'path', exts: ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.avif'] },
       inputSchema: {
@@ -925,17 +925,18 @@
     '- Data slots: editing a bound text or picture while a version is on screen writes that version\'s cell (all sizes), not the template. A bound picture is the same on every size of a version by design.',
     '- Versions: Adflow\'s list counts from 1; the data tool\'s row counts from 0 (version 16 = row 15).',
     '- Move FX: towards:false lands on the layout position (use it for moves that settle); towards:true ends away from it.',
-    '- Masks: the mask shape (pixel, circle, rect) sits directly above its image and moves with it; keep the mask fully inside the canvas.',
+    '- Masks: the mask shape (pixel, circle, rect) sits directly above its image and moves with it.',
     '- Timing: an exit\'s start counts from the entrance\'s start; keep every animation within its frame\'s duration (adflow_frame set duration) — the tools warn when one runs past it.',
     '- Locked layers (brand elements) need allowLocked:true and stay locked.',
     '',
-    'RMIT BRAND (Adflow checks these in adflow_validate)',
+    'RMIT BRAND (adflow_validate checks colours, type, logo, CRICOS, contrast and timing; check the layout rules by eye)',
     '- Colours: RMIT Red #E61E2A, RMIT Navy #000054, white. Use the exact values; near-misses are flagged.',
     '- Type: Museo (headlines, weight 700) and Helvetica Neue LT Pro (small copy) only.',
-    '- Every ad shows the RMIT logo and the CRICOS line "CRICOS: 00122A | RTO: 3046"; the logo is white on red or navy.',
-    '- The tagline "Ready for what\'s next" runs on at most two lines ("Ready for" / "what\'s next"), never more.',
+    '- Every ad shows the RMIT logo and the CRICOS line "CRICOS: 00122A | RTO: 3046"; use the white logo on red or navy, the full-colour logo with navy tagline and CRICOS on light or yellow backgrounds.',
+    '- The tagline "Ready for what\'s next" runs on at most two lines ("Ready for" / "what\'s next"), never more. Its text aligns to the side it is on: right-aligned on the right of the ad, left-aligned on the left. Stacked above the logo on the right, it ends at the logo\'s right edge, at the top margin with the logo at the bottom margin, its font size about a tenth of the logo\'s width.',
+    '- The RMIT pixel (usually masking a photo) is a brand device: the canvas edge may crop about 10% of it at most. On short banners (728×90, 320×50) make the pixel smaller and scale its photo with it, rather than letting it run off.',
     '- Readable: text contrast meets WCAG AA; nothing smaller than the minimum size; frames at least 1s; transitions at least 0.2s; looping effects only when asked (prefer "once").',
-    '- Keep text, logo, tagline and CRICOS inside the canvas, clear of each other and of photos; photos in the RMIT pixel mask are a brand device.',
+    '- Keep text, logo, tagline and CRICOS inside the canvas, clear of each other and of photos.',
     '- Each ad stays under the size limit (adflow_project_info sizeLimitKb, usually 150 KB); adflow_image auto-compress helps.',
     'Ask the user for anything else about their brand or campaign; they may have house rules beyond these.'
   ].join('\n');

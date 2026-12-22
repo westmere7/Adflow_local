@@ -222,11 +222,38 @@
       state.editingElementId = null;
     }
   }
+  // Exports and the background size check bake the version on screen into the
+  // live layers across awaits (dmRunExport), then put the template back. A
+  // snapshot or edit in that window would keep the version's values, or be undone
+  // by the restore, so tools wait until no bake is running — at the start, and
+  // again after any await of their own before they touch the project.
+  async function bakeIdle() {
+    while (typeof _dmBake !== 'undefined' && _dmBake) await _dmBake.idle;
+  }
+  // The Data & Versions window puts its own copy of the sheet back on Cancel. With
+  // no unsaved changes in it, a tool's change goes into the table and that copy
+  // (panelDone). With unsaved ones, neither side may be lost, so a tool that would
+  // change the sheet is refused and rolled back.
+  let _panel = null;   // the window as this call found it: { dirty, sheet, view }
+  const PANEL_BUSY = 'The user has unsaved changes in the Data & Versions window, so nothing was changed. Ask them to press Save or Cancel there, then try again.';
+  const REPLACES_SHEET = new Set(['adflow_history', 'adflow_switch_tab', 'adflow_tab', 'adflow_project_new', 'adflow_project_open']);
+  function panelStart(name) {
+    const st = typeof dmPanelStatus === 'function' ? dmPanelStatus() : null;
+    _panel = st && { dirty: st.dirty, sheet: _dmSheetKey(state.dataMerge), view: JSON.stringify([state.canvases, state.dataMerge]) };
+    if (_panel && _panel.dirty && REPLACES_SHEET.has(name)) throw new ApiError(PANEL_BUSY);
+  }
+  function panelCheck() {
+    if (_panel && _panel.dirty && _dmSheetKey(state.dataMerge) !== _panel.sheet) throw new ApiError(PANEL_BUSY);
+  }
+  function panelDone() {
+    if (_panel && JSON.stringify([state.canvases, state.dataMerge]) !== _panel.view) dmPanelRefresh({ keepCopy: _panel.dirty });
+  }
   // After it: exactly one undo step, and the editor redrawn. Inside adflow_batch
   // the step is taken once, at the end, for the whole batch.
   let batchDepth = 0;
   function commitEdit() {
     if (batchDepth > 0) return;
+    panelCheck();
     // render() assigns automatic roles to new layers; do it first, so the undo
     // step holds them and undo / redo land exactly on what the agent made.
     if (typeof ensureRolesAssignedAll === 'function') ensureRolesAssignedAll();
@@ -644,6 +671,7 @@
     const bad = steps.map((st, i) => [i, st.tool]).filter(([, t]) => NOT_IN_BATCH.has(t) || (defOf(t) && defOf(t).annotations && defOf(t).annotations.readOnlyHint));
     if (bad.length) throw new ApiError(`These steps cannot be part of a batch: ${bad.map(([i, t]) => `#${i + 1} ${t}`).join(', ')}. A batch holds editing tools only (no reading, tabs, undo, files, export or settings).`);
     settleUserEdits();
+    const start = serializeHistorySnapshot(state);
     const results = [];
     batchDepth++;
     try {
@@ -653,9 +681,9 @@
         catch (e) { r = { isError: true, text: e instanceof ApiError ? e.message : String(e && e.message || e) }; }
         if (r && r.isError) {
           batchDepth = 0;
-          // Nothing was pushed during the batch, so the current undo step is the
-          // state before it: put that back, and the batch never happened.
-          if (historyIndex >= 0) restoreSnapshot(history[historyIndex]);
+          // Nothing was pushed during the batch: put the state before it back,
+          // and the batch never happened.
+          restoreSnapshot(start);
           throw new ApiError(`Step ${i + 1} (${steps[i].tool}) failed, so the whole batch was undone — nothing changed. ${r.text}`);
         }
         results.push({ step: i + 1, tool: steps[i].tool, result: r.structured !== undefined ? r.structured : (r.text || 'ok') });
@@ -663,7 +691,8 @@
     } finally {
       batchDepth = Math.max(0, batchDepth - 1);
     }
-    commitEdit();
+    try { commitEdit(); }
+    catch (e) { restoreSnapshot(start); render(); throw e; }
     return {
       text: `${steps.length} step${steps.length === 1 ? '' : 's'} done as one undo step (Ctrl+Z in Adflow takes them all back).`,
       structured: { steps: results }
@@ -683,12 +712,17 @@
     if (shown) { _busy++; showActivity(name); }
     try {
       const def = defOf(name);
+      await bakeIdle();
+      if (def && !(def.annotations && def.annotations.readOnlyHint)) panelStart(name);
       if (def && HANDLERS[name] && !(def.annotations && def.annotations.readOnlyHint) && !NO_ROLLBACK.has(name)) {
         settleUserEdits();
         before = serializeHistorySnapshot(state);
       }
-      return await runHandler(name, args);
+      const result = await runHandler(name, args);
+      if (_panel) { await bakeIdle(); panelDone(); }
+      return result;
     } catch (e) {
+      if (before !== null) await bakeIdle();
       if (before !== null && serializeHistorySnapshot(state) !== before) {
         try { restoreSnapshot(before); render(); } catch (re) { console.error('[AdflowAPI] rollback failed', re); }
       }
@@ -696,6 +730,7 @@
       console.error('[AdflowAPI]', name, e);
       return { isError: true, text: `Adflow could not complete ${name}: ${e && e.message ? e.message : e}` };
     } finally {
+      _panel = null;
       if (shown) { _busy = Math.max(0, _busy - 1); scheduleHide(); }
     }
   }
@@ -724,7 +759,7 @@
   const kit = Object.freeze({
     ApiError, tabsOn, onScreenTabId, tabName, tabData, onScreenCanvas, checkFrame, checkVersion, pickVersion, withVersion,
     persistenceOf, visibleOnFrame, clip, prune, animSummary, layerSummary, findLayer, blobToBase64, renderCanvasBlob,
-    scaleBlob, settleUserEdits, commitEdit, checkColor, htmlToText, takeFile, stageWrite, desktopMcp, oneStep, quietUi,
+    scaleBlob, settleUserEdits, bakeIdle, commitEdit, checkColor, htmlToText, takeFile, stageWrite, desktopMcp, oneStep, quietUi,
     onAfterWrite, checkTargets, sizeName,
     inBatch: () => batchDepth > 0
   });

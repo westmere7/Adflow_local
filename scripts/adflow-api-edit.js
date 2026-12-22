@@ -54,6 +54,16 @@
     throw new ApiError(`"${K.clip(a, 80)}" is not an image in this project. Use an asset id from an image layer, a Brand asset path (data/Elements/RMIT_white.svg, RMIT_full.svg, RMIT_RedPixel.svg), or adflow_import_image for a new picture.`);
   }
 
+  // A data slot with a version on screen belongs to that version's cell: the
+  // layer's own value is only the template, which nothing shows. Every tool that
+  // changes text, colour, button fill or picture goes through these two, as the
+  // panel and applyPhotoToElement do (a locked version refuses the change).
+  const isSlot = (el, field) => typeof dmIsDynamicEditable === 'function' && dmIsDynamicEditable(el, field);
+  const versionLabel = () => { const dm = state.dataMerge, row = dm.rows[dm.activeVersion] || {}; return `version ${dm.activeVersion + 1}${row[dm.keyColumn || dm.columns[0]] ? ` (${K.clip(String(row[dm.keyColumn || dm.columns[0]]), 60)})` : ''}`; };
+  function checkSlotUnlocked(el, field) {
+    if (isSlot(el, field) && state.dataMerge.locked) throw new ApiError(`${el.id}: ${field} is a data slot and the version on screen is locked (the lock icon). Ask the user, then unlock it with adflow_data action "lock", locked:false.`);
+  }
+
   function applyProps(c, el, props, notes) {
     const keys = Object.keys(props);
     const allowed = new Set([...COMMON, ...(APPLIES[el.type] || [])]);
@@ -99,9 +109,10 @@
     }
 
     // Text, colour: a data-version slot writes the version's cell, as the panel does.
-    ['text', 'color'].forEach(k => {
+    ['text', 'color', 'bg'].forEach(k => {
       if (props[k] === undefined) return;
-      if (typeof dmIsDynamicEditable === 'function' && dmIsDynamicEditable(el, k)) {
+      if (isSlot(el, k)) {
+        checkSlotUnlocked(el, k);
         dmWriteCell(el, k, props[k]);
         notes.push(`${el.id}: ${k} is a data slot, so the active version's cell was written.`);
       } else el[k] = props[k];
@@ -134,7 +145,7 @@
     }
     if (props.autoSize === true) el.autoHug = false;
 
-    ['fontSize', 'autoSize', 'maxFontSize', 'lineHeight', 'lineHeightAuto', 'letterSpacing', 'textAlign', 'verticalAlign', 'bg', 'bgOpacity', 'bgPadL', 'bgPadV', 'bgCoverage',
+    ['fontSize', 'autoSize', 'maxFontSize', 'lineHeight', 'lineHeightAuto', 'letterSpacing', 'textAlign', 'verticalAlign', 'bgOpacity', 'bgPadL', 'bgPadV', 'bgCoverage',
       'radius', 'paddingLR', 'paddingTB', 'wrapText', 'wrapMinSize', 'autoHug', 'hyphenate', 'keepHyphenWords', 'isClickArea', ...STROKE, 'objectFit', 'altText'].forEach(k => { if (props[k] !== undefined) el[k] = props[k]; });
 
     // Per-frame visibility of an Always Top / Bottom layer (the Layers panel's
@@ -153,6 +164,12 @@
 
     if (props.assetId !== undefined) {
       const id = resolveAssetId(props.assetId);
+      if (isSlot(el, 'image')) {
+        checkSlotUnlocked(el, 'image');
+        dmWriteCell(el, 'image', id);
+        notes.push(`${el.id}: the picture is a data slot, so the active version's cell was written (every size).`);
+        return;
+      }
       el.assetId = id;
       const m = /RMIT_(white|full|RedPixel)\.svg$/i.exec(id);
       if (m) el.name = el.customName = `RMIT Logo (${{ white: 'white', full: 'Full color', redpixel: 'Red Pixel' }[m[1].toLowerCase()]})`;
@@ -413,19 +430,29 @@
     if (frameId !== undefined && !frameExists(frameId)) throw new ApiError(`No frame ${frameId}. Frames: ${state.frames.map(f => f.id).join(', ')}.`);
     const target = layerId ? layerOnScreen(layerId) : null;
     if (target && target.el.type !== 'image') throw new ApiError(`${layerId} is a ${target.el.type} layer, not an image.`);
+    if (target) checkSlotUnlocked(target.el, 'image');
     const targets = canvasIds ? [...new Set(canvasIds)].map(id => K.onScreenCanvas(id)) : [];
     const f = await K.takeFile(ctx);
     if (!f) throw new ApiError('No file was given.');
     const ext = (f.name.split('.').pop() || '').toLowerCase();
     const file = new File([f.bytes], f.name, { type: MIME[ext] || 'application/octet-stream' });
     const { assetId, naturalW, naturalH } = await readFileAsAsset(file);
+    await K.bakeIdle();
     if (!state.assetNames) state.assetNames = {};
     state.assetNames[assetId] = f.name;
     K.settleUserEdits();
     const out = [];
+    let slot = '';
     if (target) {
-      target.el.assetId = assetId; target.el.name = f.name;
+      // The app's own rule for "change this picture" (drop, Replace image): a data
+      // slot writes the version's cell, which every size of that version shows.
+      if (isSlot(target.el, 'image')) slot = versionLabel();
+      if (!applyPhotoToElement(target.el, assetId, f.name)) throw new ApiError('Adflow refused the picture for this layer.');
       out.push({ layerId: target.el.id, canvasId: target.c.id, replaced: true });
+      if (slot) {
+        const key = dmSlotKey(target.el);
+        state.canvases.forEach(c => c.elements.forEach(e => { if (e !== target.el && e.type === 'image' && dmSlotKey(e) === key && isSlot(e, 'image')) out.push({ layerId: e.id, canvasId: c.id, replaced: true }); }));
+      }
     } else {
       targets.forEach(c => {
         const el = makeElement('image');
@@ -438,7 +465,7 @@
       });
     }
     K.commitEdit();
-    return { text: `Imported ${f.name} (${naturalW}×${naturalH}) as asset ${assetId}; ${target ? 'replaced the picture of ' + target.el.id : 'added ' + out.length + ' image layer' + (out.length === 1 ? '' : 's')}. One undo step (the imported picture itself stays in the project).`, structured: { assetId, naturalWidth: naturalW, naturalHeight: naturalH, layers: out } };
+    return { text: `Imported ${f.name} (${naturalW}×${naturalH}) as asset ${assetId}; ${slot ? `set as the picture of ${slot} on every size (${out.length} layer${out.length === 1 ? '' : 's'}); other versions keep theirs` : target ? 'replaced the picture of ' + target.el.id : 'added ' + out.length + ' image layer' + (out.length === 1 ? '' : 's')}. One undo step (the imported picture itself stays in the project).`, structured: { assetId, naturalWidth: naturalW, naturalHeight: naturalH, layers: out, ...(slot ? { versionRow: state.dataMerge.activeVersion } : {}) } };
   }
 
   // ---- adflow_image (Compress, Auto compress, Crop & Level, Restore) ------------------------
@@ -459,6 +486,7 @@
       if (!src) throw new ApiError('This picture is not stored in the project (a built-in brand image cannot be compressed).');
       const fmt = format === 'auto' ? (await resolveAutoCompressFormat(src)).format : { jpeg: 'image/jpeg', webp: 'image/webp', png: 'image/png' }[format];
       const dataUrl = await compressImage(src, fmt, quality / 100);
+      await K.bakeIdle();
       const newId = 'img_' + uid();
       state.assets[newId] = dataUrl;
       if (!state.assetNames) state.assetNames = {};
@@ -505,6 +533,7 @@
       if (!src) throw new ApiError('Image data not available (a built-in brand image cannot be cropped).');
       if (typeof dmIsDynamicEditable === 'function' && dmIsDynamicEditable(el, 'image') && state.dataMerge.locked) throw new ApiError('The version on screen is locked.');
       const img = await loadImg(src);
+      await K.bakeIdle();
       const imgW = img.naturalWidth, imgH = img.naturalHeight;
       const rot = rotation || 0;
       // Crop & Level's Apply, at source resolution.

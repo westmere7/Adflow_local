@@ -947,6 +947,33 @@ function _dmState(bg) {
   return bg._dmState;
 }
 
+// The open Data & Versions window, for changes made from outside it (agents).
+// The window restores its opening copy of the sheet on Cancel / Esc / outside
+// click, so an outside change has to reach both the table and that copy.
+let _dmPanel = null;   // { bg, saved(), rebase() }
+const _dmSheetKey = (dm) => JSON.stringify(dm ? { ...dm, activeVersion: undefined } : null);
+// null when the window is closed. dirty: the user has changes in it that they have
+// not saved (or a cell / column name open for typing). The version on screen is
+// not a sheet change.
+function dmPanelStatus() {
+  if (!_dmPanel || !_dmPanel.bg.isConnected) { _dmPanel = null; return null; }
+  const typing = !!_dmPanel.bg.querySelector('.dm-cell:not([readonly]), .dm-col-name[contenteditable="true"]');
+  return { dirty: typing || _dmSheetKey(state.dataMerge) !== _dmSheetKey(_dmPanel.saved()), typing };
+}
+// After an outside change. keepCopy: the user has unsaved changes, so Cancel must
+// still go back to the copy it has.
+function dmPanelRefresh({ keepCopy = false } = {}) {
+  const st = dmPanelStatus();
+  if (!st) return;
+  if (!keepCopy) { _dmPanel.rebase(); _dmPanel.bg._dmState = null; }
+  if (st.typing) return;
+  const bg = _dmPanel.bg;
+  const scrollers = () => [...bg.querySelectorAll('#dm-panel div')].filter(d => /auto/.test(d.style.overflow + d.style.overflowY));
+  const at = scrollers().map(d => [d.scrollLeft, d.scrollTop]);
+  dmRenderPanel(bg);
+  scrollers().forEach((d, i) => { if (at[i]) { d.scrollLeft = at[i][0]; d.scrollTop = at[i][1]; } });
+}
+
 function openDataPanel() {
   // Snapshot the current state.dataMerge so Cancel can roll back to
   // exactly the pre-modal state, including any per-cell edits that
@@ -954,10 +981,13 @@ function openDataPanel() {
   // commit live to state.dataMerge — Cancel just replays the snapshot
   // over that). JSON-round-trip is sufficient because dataMerge is a
   // plain shape of strings / arrays / objects.
-  const snapshot = state.dataMerge ? JSON.parse(JSON.stringify(state.dataMerge)) : null;
+  // An agent's change made while the window is open is added to it (dmPanelRefresh).
+  const copySheet = () => state.dataMerge ? JSON.parse(JSON.stringify(state.dataMerge)) : null;
+  let snapshot = copySheet();
 
   openModal('Data &amp; Versions', '<div id="dm-panel"></div>', false);
   const bg = document.body.lastElementChild;
+  _dmPanel = { bg, saved: () => snapshot, rebase: () => { snapshot = copySheet(); } };
   // Widen the modal so the sheet has real room, and set a fixed height.
   const modal = bg.querySelector('.modal');
   if (modal) {
