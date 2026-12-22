@@ -973,7 +973,9 @@ const CHANGELOG_DATA = [
       "AI Agents (MCP) fix: importing or setting a picture on a photo that comes from the data sheet now changes that version on every size, as in the app; before, only one size's template changed. A locked version refuses changes from agents too.",
       "AI Agents (MCP) fix: an agent's edit no longer lands while the background size check has a version's values in the layers; tools wait until it is done.",
       "Data & Versions fix: when an agent changes the data sheet while the window is open, the window shows it at once, and Cancel, Esc or a click outside no longer removes it. If you have unsaved edits in the window, the agent is told to wait for you to press Save or Cancel.",
-      "AI Agents (MCP): the primer now has RMIT's layout rules: the canvas edge crops at most about 10% of the pixel, the tagline aligns to the side it is on and ends at the logo's right edge when stacked above it, and which logo to use on light or yellow backgrounds."
+      "AI Agents (MCP): the primer now has RMIT's layout rules: the canvas edge crops at most about 10% of the pixel, the tagline aligns to the side it is on and ends at the logo's right edge when stacked above it, and which logo to use on light or yellow backgrounds.",
+      "Timeline fix: Play now counts texts that come in or leave letter by letter, word by word or line by line (Typing, Word pop, Reveal, Cursor and their exits). Before, it could stop before they finished, and a frame with only such a text said \"Nothing to play\". Full preview and exports were not affected.",
+      "AI Agents (MCP) fix: Play straight after an agent's edit now draws the change first, so the new layers play too."
     ]
   },
   {

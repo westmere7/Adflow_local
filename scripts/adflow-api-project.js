@@ -615,7 +615,9 @@
     }
     if (a.action === 'play') {
       if (a.on === undefined) throw new ApiError('play needs on (true or false).');
-      if (a.on) { if (!seqPlaying) seqStartPlayback(); } else if (seqPlaying) seqStopPlayback();
+      // Draw first: an edit just before this is only drawn on the next screen
+      // frame, and playback animates the layers that are on the canvas.
+      if (a.on) { if (!seqPlaying) { renderNow(); seqStartPlayback(); } } else if (seqPlaying) seqStopPlayback();
       renderSequencer(true);
       return { text: seqPlaying ? `Playing frame ${state.frames.findIndex(f => f.id === state.activeFrameId) + 1} on ${sizeOf(K.onScreenCanvas())}.` : 'Stopped.', structured: { playing: !!seqPlaying } };
     }

@@ -18,6 +18,9 @@ v0.71.0 (Current) - December 2026 — Engine v3.0
   closing it with Cancel no longer removes them; agents cannot change the
   sheet while you have unsaved edits in it.
 - AI Agents (MCP): primer has the pixel crop, tagline and logo layout rules.
+- Timeline fix: Play counts typing, word pop, reveal and cursor texts, so it
+  no longer stops before they finish; a frame with only such a text plays.
+- AI Agents (MCP) fix: Play right after an edit waits until it is drawn.
 
 v0.70.0 - December 2026 — Engine v3.0
 - AI Agents (MCP): agents can build and export a whole ad set - 36 tools

@@ -1309,13 +1309,15 @@ function seqStartPlayback() {
       }
     }
 
-    if (!pending.size) return;
-
-    // Track total runtime for auto-stop.
+    // Track total runtime for auto-stop. Before the pending check below: a text
+    // entrance built from spans (typing, word pop, rise, cursor) plays inside
+    // the text node, so its layer can have nothing pending and still be playing.
     const b = seqBars(el);
     ['in', 'out'].forEach(k => { if (b[k]) maxEnd = Math.max(maxEnd, b[k].start + b[k].dur); });
     if (b.fx) { if (b.fx.infinite) hasInfinite = true; else maxEnd = Math.max(maxEnd, b.fx.start + b.fx.dur); }
     if (m && (m.animType || 'none') !== 'none') maxEnd = Math.max(maxEnd, (m.animDelay || 0) + (m.animDuration || 1));
+
+    if (!pending.size) return;
 
     if (anims.length) {
       seqApplyVars(elTarget, (a.entryVars || '') + (a.effVars || ''));
@@ -1337,7 +1339,7 @@ function seqStartPlayback() {
     });
   });
 
-  if (!seqPlayNodes.length) {
+  if (!seqPlayNodes.length && !seqPlayTextTargets.length) {
     showCanvasNotification('Nothing to play — no enabled animations on this frame.', { type: 'info' });
     return;
   }
