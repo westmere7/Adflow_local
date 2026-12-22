@@ -609,6 +609,28 @@ function buttonChromeEntranceCSS(el, animType, delayOverride) {
   return `anim-fade-in ${el.animDuration || 1}s ease-out ${delay}s both`;
 }
 
+// A button's chrome during a span-driven EXIT (Untype / Unreveal). Those exits
+// animate the label's units only and keep the whole-button exit off, so the
+// fill and stroke must leave on their own — otherwise an empty button box was
+// left on screen after the text had gone. They fade across the exit (or vanish
+// as it ends when Fade BG is off). '' when there is no such exit.
+function buttonChromeExitCSS(el) {
+  if (!el || el.type !== 'button' || typeof animOutEnabled !== 'function' || !animOutEnabled(el)) return '';
+  const exitType = (typeof resolveExitType === 'function') ? resolveExitType(el) : (el.exitType || 'fade-out');
+  if (!isSpanDrivenExit(exitType)) return '';
+  const inDelay = (typeof animInEnabled === 'function' && animInEnabled(el)) ? Number(el.animDelay || 0) : 0;
+  const start = inDelay + (el.exitStart !== undefined ? Number(el.exitStart) : 1.5);
+  const total = el.exitDuration !== undefined ? Number(el.exitDuration) : 0.6;
+  const fadeBg = el.animFadeBg !== undefined ? el.animFadeBg : true;
+  return fadeBg
+    ? `anim-fade-out ${total}s linear ${start}s forwards`
+    : `anim-fade-out 0.01s linear ${(start + total).toFixed(3)}s forwards`;
+}
+// Entrance and exit together, for the fill and stroke of a button.
+function buttonChromeAnimCSS(el, animType, withExit) {
+  return [buttonChromeEntranceCSS(el, animType), withExit ? buttonChromeExitCSS(el) : ''].filter(Boolean).join(', ');
+}
+
 // Per-id @keyframes an element's animations need — i.e. the ones whose values
 // are baked from element properties (slide distance, zoom origin, split angle,
 // pan curve) and so can't live in the shared stylesheet. THE one place that
@@ -2888,7 +2910,7 @@ function _generateExportHTMLRaw(targetCanvas, zipRef, isImageExport = false, opt
         : `${staggerStyle || 'display:inline;'}white-space:nowrap;position:relative;${lsStyle}`;
 
       const fadeBg = el.animFadeBg !== undefined ? el.animFadeBg : (el.type === 'button' ? true : !!el.animateBg);
-      const chromeAnim = isImageExport ? '' : buttonChromeEntranceCSS(el, animType);
+      const chromeAnim = isImageExport ? '' : buttonChromeAnimCSS(el, animType, !!frameCtx);
       let bgAnimStyle = chromeAnim ? `;animation:${chromeAnim}` : '';
       if (!isImageExport && animType === 'zoom' && el.animStaggerText) {
         const timing = el.animBounce ? 'linear' : 'ease-out';

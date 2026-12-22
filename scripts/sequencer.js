@@ -1232,8 +1232,8 @@ function seqStartPlayback() {
       // A button's fill/stroke must join the entrance (with the real delay),
       // or the background would pop in while the label is still arriving.
       // Same shared rule the export and the hover preview use.
-      if (el.type === 'button' && typeof buttonChromeEntranceCSS === 'function') {
-        const chromeAnim = buttonChromeEntranceCSS(el, animType);
+      if (el.type === 'button' && typeof buttonChromeAnimCSS === 'function') {
+        const chromeAnim = buttonChromeAnimCSS(el, animType, !!frameCtx);
         if (chromeAnim) {
           const fillBg = node.querySelector('div[style*="position: absolute"], div[style*="position:absolute"]');
           if (fillBg) { fillBg.style.animation = chromeAnim; seqPlayNodes.push(fillBg); }

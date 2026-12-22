@@ -11,8 +11,18 @@
 //     execution errors, not protocol errors).
 //   * One call at a time (a queue), so an agent never interleaves with itself.
 //   * No dialogs, prompts or file pickers, ever — the logic under them is
-//     called directly. Commands that change the project make ONE undo step
-//     (pushHistory once) and render — later phases; phase 1 only reads.
+//     called directly. A command that changes the project makes ONE undo step
+//     (commitEdit → pushHistory once) and renders. adflow_batch runs several
+//     commands as one undo step, and rolls them all back if any fails.
+//
+// Structure: this file is the core (queue, argument checks, shared helpers in
+// AdflowAPI.kit, the read tools, batch). Each feature area adds its tools from
+// its own file with AdflowAPI.register({ tool_name: handler }):
+//   adflow-api-edit.js     layers, text, images, animation, brand, arrange
+//   adflow-api-project.js  canvases, frames, tabs, undo/redo, settings
+//   adflow-api-links.js    link groups, Auto-Resize, roles, data versions
+//   adflow-api-files.js    project files and export (bytes go through the
+//                          main process, which writes only to allowed folders)
 //   * Everything is addressed by ID (tab, canvas, layer, frame), never by what
 //     happens to be selected on screen.
 //
@@ -122,7 +132,23 @@
     return Object.keys(out).length ? out : undefined;
   }
 
-  function layerSummary(el) {
+  // Data-version slots of a layer: which column feeds each field, and the value
+  // the version on screen gives it (the layer's own text/colour/picture is the
+  // template's). `d` is the tab's data (state for the tab on screen).
+  function dataSlots(el, d) {
+    const dm = d && d.dataMerge;
+    if (!dm || !dm.mappings || !el.dynamic) return undefined;
+    const key = (el.linkGroupId ? 'g:' + el.linkGroupId : 'el:' + el.id) + '::';
+    const out = {};
+    Object.keys(el.dynamic).filter(f => el.dynamic[f]).forEach(f => {
+      const col = dm.mappings[key + f];
+      const row = (dm.enabled && dm.activeVersion != null && dm.rows) ? dm.rows[dm.activeVersion] : null;
+      out[f] = prune({ column: col || null, versionValue: row && col ? clip(String(row[col] == null ? '' : row[col])) : undefined });
+    });
+    return Object.keys(out).length ? out : undefined;
+  }
+
+  function layerSummary(el, d) {
     const hasText = el.type === 'text' || el.type === 'button';
     return prune({
       id: el.id,
@@ -142,6 +168,7 @@
       linkGroupId: el.linkGroupId,
       groupId: el.groupId,
       mask: el.isMask ? { clips: el.maskTargetId || 'the layer below' } : undefined,
+      data: dataSlots(el, d),
       animation: animSummary(el)
     });
   }
@@ -182,6 +209,74 @@
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
     return await new Promise(res => cv.toBlob(res, 'image/png'));
+  }
+
+  // ---- Editing helpers (phase 2) ---------------------------------------------
+  // Before an agent changes anything: commit the user's pending nudge (so it is
+  // its own undo step) and end text editing, as clicking elsewhere would.
+  function settleUserEdits() {
+    if (typeof flushPendingHistory === 'function') flushPendingHistory();
+    if (state.editingElementId) {
+      const ae = document.activeElement;
+      if (ae && typeof ae.blur === 'function') ae.blur();
+      state.editingElementId = null;
+    }
+  }
+  // After it: exactly one undo step, and the editor redrawn. Inside adflow_batch
+  // the step is taken once, at the end, for the whole batch.
+  let batchDepth = 0;
+  function commitEdit() {
+    if (batchDepth > 0) return;
+    // render() assigns automatic roles to new layers; do it first, so the undo
+    // step holds them and undo / redo land exactly on what the agent made.
+    if (typeof ensureRolesAssignedAll === 'function') ensureRolesAssignedAll();
+    // Likewise render()'s mask check (a mask whose image is gone turns back into a shape).
+    if (typeof sanitizeMasks === 'function') state.canvases.forEach(sanitizeMasks);
+    // …and its "closest edge" animation directions, worked out from positions.
+    if (typeof applyClosestEdgeDirectionsAll === 'function') applyClosestEdgeDirectionsAll(state.canvases);
+    pushHistory();
+    render();
+    if (typeof queueSizeUpdate === 'function') queueSizeUpdate();
+  }
+
+  // Run an app function that takes its own undo step(s) without letting it:
+  // the tool takes exactly one, with commitEdit, afterwards.
+  async function oneStep(fn) {
+    const was = _restoringHistory;
+    _restoringHistory = true;   // pushHistory() returns early while this is set
+    try { return await fn(); }
+    finally { _restoringHistory = was; }
+  }
+
+  // Run an app function that may show alerts, confirms or toasts, without any
+  // UI: messages are collected for the tool result, and a confirm is answered
+  // with `confirm` (only true when the agent passed confirm:true).
+  async function quietUi(fn, { confirm = false } = {}) {
+    const names = ['showAdflowAlert', 'showAdflowConfirm', 'showAdflowPrompt', 'showCanvasNotification'];
+    const saved = {};
+    const messages = [];
+    let asked = 0;
+    const plain = (m) => String(m == null ? '' : m).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    names.forEach(n => { saved[n] = window[n]; });
+    window.showAdflowAlert = (m) => { messages.push(plain(m)); return Promise.resolve(); };
+    window.showAdflowConfirm = (m) => { asked++; messages.push(plain(m)); return Promise.resolve(confirm === true); };
+    window.showAdflowPrompt = (m) => { messages.push(plain(m)); return Promise.resolve(null); };
+    window.showCanvasNotification = (m) => { messages.push(plain(m)); };
+    try {
+      const result = await fn();
+      return { result, messages, confirmsAsked: asked };
+    } finally {
+      names.forEach(n => { window[n] = saved[n]; });
+    }
+  }
+
+  const COLOR_RE = /^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\([^()]*\)|(linear|radial)-gradient\(.*\))$/i;
+  function checkColor(color) {
+    const c = String(color).trim();
+    if (!COLOR_RE.test(c) || /[;{}<>]/.test(c)) {
+      throw new ApiError(`"${clip(color, 60)}" is not a colour Adflow accepts. Use a hex colour such as #0f172a, rgb()/rgba(), or a linear-gradient()/radial-gradient().`);
+    }
+    return c;
   }
 
   // ---- Manual ----------------------------------------------------------------
@@ -242,7 +337,7 @@
         layers: c.elements
           .filter(el => frameId == null || visibleOnFrame(el, frameId))
           .filter(el => includeHidden || !el.hidden)
-          .map(layerSummary)
+          .map(el => layerSummary(el, d))
       }));
       return { structured: { tabId: tabId != null ? tabId : onScreenTabId(), canvases: out } };
     },
@@ -255,6 +350,7 @@
           canvasId: c.id,
           canvasSize: `${c.width}×${c.height}`,
           frame: el.persistent === false ? { id: el.frameId, number: frameIdx + 1 } : persistenceOf(el),
+          dataSlots: dataSlots(el, d),
           layer: JSON.parse(JSON.stringify(el))
         }
       };
@@ -378,6 +474,46 @@
       throw new ApiError(`No manual section or topic "${id}". Call adflow_read_manual without arguments for the table of contents.`);
     },
 
+    async adflow_set_background({ color, frameId, canvasIds }) {
+      const val = checkColor(color);
+      checkFrame(state.frames, frameId);
+      const targets = canvasIds ? [...new Set(canvasIds)].map(id => onScreenCanvas(id)) : state.canvases.slice();
+      if (!targets.length) throw new ApiError('The tab on screen has no canvases.');
+      settleUserEdits();
+      const firstId = state.frames[0] ? state.frames[0].id : null;
+      const changed = targets.map(c => {
+        const before = frameId != null ? getCanvasBg(c, frameId) : c.bgColor;
+        // Same writes as the canvas Background field (props-panel writeBg), plus
+        // one guarantee the field lacks: "only that frame". Frame 1 also writes
+        // the canvas's base colour (exports and older code read it), and frames
+        // without a colour of their own inherit the base — so pin each other
+        // frame's current colour first, or they would change too.
+        if (frameId != null) {
+          if (!c.bgByFrame) c.bgByFrame = {};
+          if (frameId === firstId) {
+            state.frames.forEach(f => {
+              if (f.id !== frameId && c.bgByFrame[f.id] === undefined) {
+                const shown = getCanvasBg(c, f.id);
+                if (shown != null) c.bgByFrame[f.id] = shown;
+              }
+            });
+          }
+          c.bgByFrame[frameId] = val;
+          if (frameId === firstId) c.bgColor = val;
+        } else {
+          c.bgColor = val;
+          c.bgByFrame = {};
+        }
+        return { canvasId: c.id, size: `${c.width}×${c.height}`, before, after: val };
+      });
+      commitEdit();
+      const fNum = frameId != null ? state.frames.findIndex(f => f.id === frameId) + 1 : null;
+      return {
+        text: `Background set to ${val} on ${changed.length} canvas${changed.length === 1 ? '' : 'es'}${fNum ? `, frame ${fNum} only` : ', every frame'}. One undo step (Ctrl+Z in Adflow puts it back).`,
+        structured: { color: val, frameId: frameId != null ? frameId : null, canvases: changed, undo: 'Ctrl+Z in Adflow' }
+      };
+    },
+
     async adflow_switch_tab({ tabId }) {
       if (!tabsOn()) throw new ApiError('This project has one tab, and it is on screen.');
       if (!state.tabs.some(t => t.id === tabId)) throw new ApiError(`No tab "${tabId}". Tabs: ${state.tabs.map(t => `${t.id} (${t.name})`).join(', ')}.`);
@@ -386,50 +522,202 @@
     }
   };
 
-  // ---- Activity indicator ---------------------------------------------------------
-  // The user always sees when an agent is working, and can stop it.
-  let _pillTimer = null;
-  function showActivity(toolName) {
-    let pill = document.getElementById('mcp-activity');
-    if (!pill) {
-      pill = document.createElement('div');
-      pill.id = 'mcp-activity';
-      pill.className = 'ui-pop';
-      pill.setAttribute('role', 'status');
-      pill.innerHTML = '<span class="mcp-dot"></span><span class="mcp-label"></span>' +
-        (window.adflowDesktop && window.adflowDesktop.mcp ? '<button type="button" class="mcp-stop" title="Turn off AI agent access now. Turn it back on in Settings ▸ AI Agents">Stop</button>' : '');
-      document.body.appendChild(pill);
-      const stop = pill.querySelector('.mcp-stop');
-      if (stop) stop.addEventListener('click', async () => {
-        try { await window.adflowDesktop.mcp.setEnabled(false); } catch (e) { /* main gone */ }
-        pill.classList.remove('show');
-        if (typeof showCanvasNotification === 'function') showCanvasNotification('AI agent access is off. Turn it on again in Settings ▸ AI Agents.', { type: 'info' });
-      });
+  // ---- Agent-control frame ------------------------------------------------------------
+  // While an agent works, the canvas area gets a frame of its own colour and a
+  // badge centred at its bottom (with Stop, which turns agent access off). The
+  // frame follows the canvas area's box, so it shrinks above the timeline when
+  // that is expanded, and it sits inside isolation mode's outline (styles.css).
+  const IDLE_HIDE_MS = 4000;
+  let _busy = 0;
+  let _hideTimer = null;
+  let _frameObserver = null;
+  function agentFrame() {
+    let frame = document.getElementById('agent-control-frame');
+    if (frame) return frame;
+    const viewport = document.getElementById('canvas-viewport');
+    if (!viewport) return null;
+    frame = document.createElement('div');
+    frame.id = 'agent-control-frame';
+    frame.setAttribute('aria-hidden', 'true');
+    const badge = document.createElement('div');
+    badge.id = 'mcp-activity';
+    badge.setAttribute('role', 'status');
+    badge.innerHTML = '<span class="mcp-dot"></span><span class="mcp-label"></span>' +
+      (window.adflowDesktop && window.adflowDesktop.mcp ? '<button type="button" class="mcp-stop" title="Turn off AI agent access now. Turn it back on in Settings ▸ AI Agents">Stop</button>' : '');
+    frame.appendChild(badge);
+    viewport.appendChild(frame);
+    const stop = badge.querySelector('.mcp-stop');
+    if (stop) stop.addEventListener('click', async () => {
+      try { await window.adflowDesktop.mcp.setEnabled(false); } catch (e) { /* main gone */ }
+      frame.classList.remove('show');
+      if (typeof showCanvasNotification === 'function') showCanvasNotification('AI agent access is off. Turn it on again in Settings ▸ AI Agents.', { type: 'info' });
+    });
+    // Track the canvas area (it moves and shrinks with the tab bar and timeline).
+    const area = document.getElementById('canvas-area');
+    const place = () => {
+      if (!area) return;
+      frame.style.top = area.offsetTop + 'px';
+      frame.style.left = area.offsetLeft + 'px';
+      frame.style.width = area.offsetWidth + 'px';
+      frame.style.height = area.offsetHeight + 'px';
+    };
+    place();
+    if (area && typeof ResizeObserver === 'function') {
+      _frameObserver = new ResizeObserver(place);
+      _frameObserver.observe(area);
+      const seq = document.getElementById('sequencer-panel');
+      if (seq) _frameObserver.observe(seq);
     }
-    pill.querySelector('.mcp-label').textContent = `AI agent · ${toolName.replace(/^adflow_/, '').replace(/_/g, ' ')}`;
-    pill.classList.add('show');
-    clearTimeout(_pillTimer);
-    _pillTimer = setTimeout(() => pill.classList.remove('show'), 8000);
+    window.addEventListener('resize', place);
+    frame._place = place;
+    return frame;
   }
+  function showActivity(toolName) {
+    const frame = agentFrame();
+    if (!frame) return;
+    frame.querySelector('.mcp-label').textContent = `AI agent · ${toolName.replace(/^adflow_/, '').replace(/_/g, ' ')}`;
+    frame._place();
+    frame.classList.add('show');
+    document.body.classList.add('agent-controlling');
+    clearTimeout(_hideTimer);
+  }
+  function scheduleHide() {
+    clearTimeout(_hideTimer);
+    _hideTimer = setTimeout(() => {
+      if (_busy > 0) return;
+      const frame = document.getElementById('agent-control-frame');
+      if (frame) frame.classList.remove('show');
+      document.body.classList.remove('agent-controlling');
+    }, IDLE_HIDE_MS);
+  }
+
+  // ---- Registry ------------------------------------------------------------------
+  const defOf = (name) => (typeof MCP_TOOL_DEFS !== 'undefined' ? MCP_TOOL_DEFS : []).find(d => d.name === name);
+
+  async function runHandler(name, args) {
+    const def = defOf(name);
+    const handler = HANDLERS[name];
+    if (!def || !handler || def.where === 'main') throw new ApiError(`Unknown tool "${name}".`);
+    let a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {};
+    // A file the main process staged for this call (tools with readsFile).
+    const file = a.__file;
+    if (file !== undefined) { a = { ...a }; delete a.__file; }
+    const msg = mcpCheckToolArgs(def, a);
+    if (msg) throw new ApiError(msg);
+    return handler(a, { file });
+  }
+
+  // ---- File bytes (desktop only; electron/mcp-files.js decides every path) ---------
+  const desktopMcp = () => (window.adflowDesktop && window.adflowDesktop.mcp) || null;
+  async function takeFile(ctx) {
+    if (!ctx || !ctx.file) return null;
+    const m = desktopMcp();
+    if (!m) throw new ApiError('Files are only available in the Adflow desktop app.');
+    const bytes = await m.takeBytes(ctx.file.token);
+    if (!bytes) throw new ApiError('The file could not be read. Try again.');
+    return { bytes, name: ctx.file.name, path: ctx.file.path, size: ctx.file.size };
+  }
+  // Stage bytes for the main process to write to `path` (checked there).
+  async function stageWrite(path, blobOrBytes) {
+    const m = desktopMcp();
+    if (!m) throw new ApiError('Writing files is only available in the Adflow desktop app.');
+    const data = blobOrBytes instanceof Blob ? new Uint8Array(await blobOrBytes.arrayBuffer()) : blobOrBytes;
+    const token = await m.putBytes(data);
+    if (!token) throw new ApiError('Adflow could not stage the file.');
+    return { path, token };
+  }
+
+  // adflow_batch: several commands, one undo step, all or nothing.
+  const NOT_IN_BATCH = new Set(['adflow_batch', 'adflow_switch_tab', 'adflow_tab', 'adflow_history',
+    'adflow_project_new', 'adflow_project_open', 'adflow_project_save', 'adflow_export', 'adflow_settings', 'adflow_import_image', 'adflow_assets']);
+  HANDLERS.adflow_batch = async function ({ steps }) {
+    const bad = steps.map((st, i) => [i, st.tool]).filter(([, t]) => NOT_IN_BATCH.has(t) || (defOf(t) && defOf(t).annotations && defOf(t).annotations.readOnlyHint));
+    if (bad.length) throw new ApiError(`These steps cannot be part of a batch: ${bad.map(([i, t]) => `#${i + 1} ${t}`).join(', ')}. A batch holds editing tools only (no reading, tabs, undo, files, export or settings).`);
+    settleUserEdits();
+    const results = [];
+    batchDepth++;
+    try {
+      for (let i = 0; i < steps.length; i++) {
+        let r;
+        try { r = await runHandler(steps[i].tool, steps[i].arguments || {}); }
+        catch (e) { r = { isError: true, text: e instanceof ApiError ? e.message : String(e && e.message || e) }; }
+        if (r && r.isError) {
+          batchDepth = 0;
+          // Nothing was pushed during the batch, so the current undo step is the
+          // state before it: put that back, and the batch never happened.
+          if (historyIndex >= 0) restoreSnapshot(history[historyIndex]);
+          throw new ApiError(`Step ${i + 1} (${steps[i].tool}) failed, so the whole batch was undone — nothing changed. ${r.text}`);
+        }
+        results.push({ step: i + 1, tool: steps[i].tool, result: r.structured !== undefined ? r.structured : (r.text || 'ok') });
+      }
+    } finally {
+      batchDepth = Math.max(0, batchDepth - 1);
+    }
+    commitEdit();
+    return {
+      text: `${steps.length} step${steps.length === 1 ? '' : 's'} done as one undo step (Ctrl+Z in Adflow takes them all back).`,
+      structured: { steps: results }
+    };
+  };
 
   // ---- Entry point ---------------------------------------------------------------
   let _queue = Promise.resolve();
 
+  // Tools that change the undo-tracked project are all or nothing: if one fails
+  // part-way, the project is put back as it was before the call.
+  const NO_ROLLBACK = new Set(['adflow_batch', 'adflow_switch_tab', 'adflow_tab', 'adflow_history', 'adflow_settings',
+    'adflow_project_new', 'adflow_project_open', 'adflow_project_save', 'adflow_export']);
   async function run(name, args) {
-    const def = (typeof MCP_TOOL_DEFS !== 'undefined' ? MCP_TOOL_DEFS : []).find(d => d.name === name);
-    const handler = HANDLERS[name];
-    if (!def || !handler || def.where === 'main') return { isError: true, text: `Unknown tool "${name}".` };
+    let before = null;
+    const shown = !!(defOf(name) && HANDLERS[name]);
+    if (shown) { _busy++; showActivity(name); }
     try {
-      const a = (args && typeof args === 'object') ? args : {};
-      checkSchema(def.inputSchema, a);
-      showActivity(name);
-      return await handler(a);
+      const def = defOf(name);
+      if (def && HANDLERS[name] && !(def.annotations && def.annotations.readOnlyHint) && !NO_ROLLBACK.has(name)) {
+        settleUserEdits();
+        before = serializeHistorySnapshot(state);
+      }
+      return await runHandler(name, args);
     } catch (e) {
+      if (before !== null && serializeHistorySnapshot(state) !== before) {
+        try { restoreSnapshot(before); render(); } catch (re) { console.error('[AdflowAPI] rollback failed', re); }
+      }
       if (e instanceof ApiError) return { isError: true, text: e.message };
       console.error('[AdflowAPI]', name, e);
       return { isError: true, text: `Adflow could not complete ${name}: ${e && e.message ? e.message : e}` };
+    } finally {
+      if (shown) { _busy = Math.max(0, _busy - 1); scheduleHide(); }
     }
   }
+
+  // The catalogue name of a size (as the canvas size picker shows it), or 'Custom'.
+  function sizeName(w, h) {
+    const all = [...(typeof PRESET_SIZES !== 'undefined' ? PRESET_SIZES : []),
+      ...(typeof CANVAS_SIZE_CATALOG !== 'undefined' ? CANVAS_SIZE_CATALOG.flatMap(g => g.sizes || []) : [])];
+    const hit = all.find(p => p.width === w && p.height === h);
+    return hit ? hit.name : 'Custom';
+  }
+
+  // Things to do once the main process has written a tool's files.
+  const AFTER_WRITE = {};
+  function onAfterWrite(kind, fn) { AFTER_WRITE[kind] = fn; }
+  // Before building big files: would the main process accept these paths?
+  async function checkTargets(paths, overwrite) {
+    const m = desktopMcp();
+    if (!m) throw new ApiError('Writing files is only available in the Adflow desktop app.');
+    const r = await m.checkPaths(paths, overwrite);
+    if (!r || !r.ok) throw new ApiError((r && r.error) || 'Those paths cannot be written.');
+    return r.paths;
+  }
+
+  // Shared helpers for the feature files (adflow-api-*.js).
+  const kit = Object.freeze({
+    ApiError, tabsOn, onScreenTabId, tabName, tabData, onScreenCanvas, checkFrame, checkVersion, pickVersion, withVersion,
+    persistenceOf, visibleOnFrame, clip, prune, animSummary, layerSummary, findLayer, blobToBase64, renderCanvasBlob,
+    scaleBlob, settleUserEdits, commitEdit, checkColor, htmlToText, takeFile, stageWrite, desktopMcp, oneStep, quietUi,
+    onAfterWrite, checkTargets, sizeName,
+    inBatch: () => batchDepth > 0
+  });
 
   window.AdflowAPI = Object.freeze({
     ready: true,
@@ -439,6 +727,20 @@
       _queue = p.catch(() => {});
       return p;
     },
-    toolNames: () => Object.keys(HANDLERS)
+    // Feature files add their tools here (each must also be defined in mcp-tools.js).
+    register(handlers) {
+      Object.entries(handlers).forEach(([name, fn]) => {
+        if (HANDLERS[name]) throw new Error(`AdflowAPI: ${name} registered twice`);
+        HANDLERS[name] = fn;
+      });
+    },
+    kit,
+    toolNames: () => Object.keys(HANDLERS),
+    // Called by the main process once a tool's files are on disk.
+    afterWrite(key, written) {
+      const fn = AFTER_WRITE[key && key.kind];
+      if (fn) { try { fn(key, written); } catch (e) { console.error('[AdflowAPI] afterWrite', e); } }
+      return true;
+    }
   });
 })();

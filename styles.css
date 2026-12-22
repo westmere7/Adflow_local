@@ -5615,8 +5615,11 @@ body.theme-light #dm-panel {
   box-sizing: border-box;
 }
 
+/* Starts below the project tab bar (30px) so its label never sits on the tabs. */
+.canvas-viewport ~ .workspace-isolation-outline { top: 42px; }
 body.fullscreen-mode .workspace-isolation-outline {
   grid-column: 1 !important;
+  top: 12px;
 }
 
 .workspace-isolation-label {
@@ -7374,36 +7377,62 @@ html.ui-scaled #asset-hover-preview {
 }
 .settings-seg button svg { flex-shrink: 0; }
 
-/* ---- AI agent activity (scripts/adflow-api.js) ---------------------------
-   Shown while an AI agent (MCP) is working; Stop turns agent access off. */
+/* ---- AI agent in control (scripts/adflow-api.js) ---------------------------
+   While an agent (MCP) works: a frame around the canvas area, in its own
+   colour (isolation mode uses the accent), and a badge centred at its bottom
+   with Stop. The frame is placed over #canvas-area by script, so it ends above
+   the timeline when that is expanded. It sits at a 3px inset, inside isolation
+   mode's 12px one, and its badge is at the bottom, away from isolation mode's
+   top-left label, so both read at once. */
+:root { --agent-color: #2dd4bf; }
+body.light-theme, body.theme-light { --agent-color: #0d9488; }
+#agent-control-frame {
+  position: absolute;
+  z-index: 1001;
+  pointer-events: none;
+  box-sizing: border-box;
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+#agent-control-frame::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 2px solid var(--agent-color);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent-color) 25%, transparent), 0 0 18px color-mix(in srgb, var(--agent-color) 22%, transparent);
+}
+#agent-control-frame.show { opacity: 1; }
+body.preview-active #agent-control-frame { display: none; }
 #mcp-activity {
-  position: fixed;
-  left: 16px;
-  bottom: 16px;
-  z-index: 100500;
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translate(-50%, 6px);
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 8px 6px 12px;
   border-radius: 999px;
   background: var(--bg-panel);
-  border: 1px solid var(--accent-base);
+  border: 1px solid var(--agent-color);
   box-shadow: 0 6px 20px var(--shadow-medium);
   color: var(--text-bright);
   font-size: 12px;
-  opacity: 0;
+  white-space: nowrap;
+  max-width: calc(100% - 32px);
   pointer-events: none;
-  transform: translateY(6px);
-  transition: opacity .18s ease, transform .18s ease;
-  transform-origin: bottom left;
+  transition: transform .18s ease;
 }
-#mcp-activity.show { opacity: 1; pointer-events: auto; transform: none; }
+#agent-control-frame.show #mcp-activity { transform: translate(-50%, 0); pointer-events: auto; }
+#mcp-activity .mcp-label { overflow: hidden; text-overflow: ellipsis; }
 #mcp-activity .mcp-dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent-base);
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: var(--agent-color);
   animation: mcpPulse 1.2s ease-in-out infinite;
 }
 @keyframes mcpPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #mcp-activity .mcp-dot { animation: none; } }
 #mcp-activity .mcp-stop {
   border: 1px solid var(--border-light);
   background: var(--bg-btn);

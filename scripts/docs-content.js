@@ -469,8 +469,8 @@ const DOCS_SECTIONS = [
     id: 'ai-agents', title: 'AI Agents (MCP)',
     subs: [
       { id: 'ai-agents-intro', title: 'What it is', body: `
-        <p>AI agents that support the <b>Model Context Protocol (MCP)</b>, the open standard for connecting AI apps to tools, can use Adflow on this computer through a set of tools. Ready-made settings are offered for <b>Claude</b> (Desktop and Code), <b>Codex</b> and <b>Antigravity</b>; any other MCP app (Cursor, Gemini CLI, VS Code and more) connects with the generic settings. Today they can <b>read</b> a project (tabs, sizes, frames, layers, data versions), <b>see</b> the ads (each size rendered exactly as the PNG export draws it, all sizes on one sheet, or the Adflow window), <b>check</b> them with Validation and Audit, read this manual, and switch tabs. Editing and exporting through AI agents come in later versions.</p>
-        <p>Everything an agent does goes through Adflow itself and shows on screen. While an agent is working, a small <b>AI agent</b> pill at the bottom left says what it is doing; its <b>Stop</b> button turns agent access off at once. While access is on, Adflow keeps working at full speed even when its window is behind other apps or minimized, so pictures stay quick (about a fifth of a second per size); turning access off restores the normal background behaviour.</p>
+        <p>AI agents that support the <b>Model Context Protocol (MCP)</b>, the open standard for connecting AI apps to tools, can use Adflow on this computer through a set of tools. Ready-made settings are offered for <b>Claude</b> (Desktop and Code), <b>Codex</b> and <b>Antigravity</b>; any other MCP app (Cursor, Gemini CLI, VS Code and more) connects with the generic settings. An agent can do everything you can, from an empty project to the exported files: <b>read</b> a project (tabs, sizes, frames, layers, data versions), <b>see</b> the ads (each size rendered exactly as the PNG export draws it, all sizes on one sheet, or the Adflow window), <b>build and edit</b> them (sizes, frames and transitions, tabs, layers and every property in the props panel, brand elements, images with compression and cropping, masks, entrance / exit / FX animation and Move, link groups, Auto-Resize and Auto-Arrange, data versions, assets, settings), <b>check</b> them with Validation and Audit, and <b>save, open and export</b> (HTML5 zips for every data version, PNG, video, GIF, the preview portal) in folders you share with agents. Every edit is one undo step, so <b>Ctrl+Z</b> in Adflow takes it back; a tool that fails part-way changes nothing.</p>
+        <p>Everything an agent does goes through Adflow itself and shows on screen. While an agent is working, the canvas area gets a teal frame with an <b>AI agent</b> badge at its bottom centre saying what it is doing (it moves up with the timeline when that is open, and sits inside Isolation mode's outline); its <b>Stop</b> button turns agent access off at once. While access is on, Adflow keeps working at full speed even when its window is behind other apps or minimized, so pictures stay quick (about a fifth of a second per size); turning access off restores the normal background behaviour.</p>
         <p>It needs the <b>desktop app</b> (Windows or Mac). A web page cannot host the connection, so the browser version shows the settings as unavailable.</p>
       `},
       { id: 'ai-agents-setup', title: 'Turning it on and connecting', body: `
@@ -482,21 +482,34 @@ const DOCS_SECTIONS = [
           <li><b>Antigravity</b>: agent panel ▸ MCP Servers ▸ Manage MCP Servers ▸ View raw config; paste inside <code>"mcpServers"</code>.</li>
           <li><b>Other MCP app</b>: the <code>stdio</code> entry for apps that start a local program (most desktop and IDE agents), or the <code>http</code> address and <code>Authorization: Bearer</code> header for apps that connect to a URL.</li>
         </ul>
+        <p><b>Folders agents can use</b>: agents only read and write files (open or save a .flow, import images, export) in folders you add here. Paths anywhere else are refused, and an existing file is only replaced when the agent says so.</p>
         <p>Apps that start a local program connect through a small bridge that runs with Adflow's own program, so nothing else needs installing, and they keep working after Adflow restarts or the key is renewed. If Adflow is closed or access is off, they still list the tools, and every tool tells the agent to ask you to turn access on.</p>
       `},
       { id: 'ai-agents-tools', title: 'The tools', body: `
+        <p><b>Reading and seeing</b></p>
         <ul>
           <li><b>adflow_project_info</b>: the project overview, with the IDs the other tools use.</li>
-          <li><b>adflow_list_layers</b> / <b>adflow_get_layer</b>: layers of a canvas or every canvas, or every property of one layer. Works on any tab without switching.</li>
-          <li><b>adflow_render</b>: one size as a picture, at any frame and data version, exactly as the PNG export draws it (the end of the frame).</li>
-          <li><b>adflow_contact_sheet</b>: every size of the tab on one labelled picture.</li>
-          <li><b>adflow_validate</b>: Validation and Audit per size: weight against the limit, compliance errors, accessibility and brand warnings.</li>
-          <li><b>adflow_list_presets</b>: layer types, animation and FX presets, standard sizes, fonts, brand elements and sets.</li>
-          <li><b>adflow_read_manual</b>: this manual, as text.</li>
-          <li><b>adflow_switch_tab</b>: brings another tab on screen, as clicking it does.</li>
-          <li><b>adflow_render_editor</b>: a screenshot of the Adflow window.</li>
+          <li><b>adflow_list_layers</b> / <b>adflow_get_layer</b>: layers of a canvas or every canvas, or every property of one layer (with each data slot's column and the version's value). Works on any tab without switching.</li>
+          <li><b>adflow_render</b>, <b>adflow_contact_sheet</b>, <b>adflow_render_editor</b>: one size as a picture (any frame and data version), every size on one sheet, or the Adflow window.</li>
+          <li><b>adflow_validate</b>: Validation and Audit per size. <b>adflow_list_presets</b>: types, presets, sizes, fonts, brand elements. <b>adflow_read_manual</b>: this manual.</li>
         </ul>
-        <p>Tools address tabs, sizes, layers and frames by ID, never by what is selected on screen. A wrong argument comes back as a message that names the fix (for example the valid frame numbers), so the agent can correct itself.</p>
+        <p><b>Building</b></p>
+        <ul>
+          <li><b>adflow_add_layer</b>, <b>adflow_update_layers</b>, <b>adflow_delete_layers</b>: layers and every property the props panel edits, with its rules (font weights, text background, lock ratio, data slots, Live-Link, per-frame visibility).</li>
+          <li><b>adflow_arrange</b>: order, group, align, mask, duplicate, copy to other sizes, reset transform. <b>adflow_brand</b>: brand elements and sets. <b>adflow_clear_canvases</b>.</li>
+          <li><b>adflow_import_image</b> and <b>adflow_image</b>: import pictures; compress, auto-compress, crop and level, restore.</li>
+          <li><b>adflow_animate</b> and <b>adflow_move_fx</b>: entrance, exit and FX, exactly as the Animation section sets them, and Move paths.</li>
+          <li><b>adflow_set_background</b>, <b>adflow_canvas</b> (sizes, click area, guides), <b>adflow_frame</b> (frames, durations, transitions, skip, Frame Sync), <b>adflow_tab</b>, <b>adflow_switch_tab</b>.</li>
+          <li><b>adflow_link</b>: link groups, sync, push, Live-Link, Auto-Link, distribute. <b>adflow_auto_resize</b>, <b>adflow_auto_arrange</b> (and saved placements).</li>
+          <li><b>adflow_data</b>: the data sheet: import CSV, cells, rows, columns, bindings, ticks, the version on screen. <b>adflow_assets</b>: the Assets panel.</li>
+          <li><b>adflow_settings</b>: preferences and project settings. <b>adflow_history</b>: undo and redo. <b>adflow_batch</b>: several edits as one undo step, all or nothing.</li>
+        </ul>
+        <p><b>Files</b></p>
+        <ul>
+          <li><b>adflow_project_new</b> (empty, from the base project or a startup template), <b>adflow_project_open</b>, <b>adflow_project_save</b> (also as a template or as the base project).</li>
+          <li><b>adflow_export</b>: HTML5 zips, PNG, video, GIF and the preview portal, for the template or every data version.</li>
+        </ul>
+        <p>Tools address tabs, sizes, layers and frames by ID, never by what is selected on screen. A wrong argument comes back as a message that names the fix (for example the valid frame numbers), so the agent can correct itself. Anything that deletes, replaces a project or file, or changes other projects asks the agent to confirm with you first.</p>
       `},
       { id: 'ai-agents-safety', title: 'Safety and privacy', body: `
         <p>Only apps on this computer can connect: the connection listens on 127.0.0.1, needs a per-computer key, and refuses anything sent from a web page. <b>New key</b> replaces the key; apps connected over HTTP must then be set up again (the Claude Desktop and Claude Code entries pick it up by themselves).</p>
@@ -948,6 +961,33 @@ function renderDocsPanel(bg, activeSecId, activeSubId) {
 document.getElementById('menu-help-documentation').addEventListener('click', openDocumentation);
 
 const CHANGELOG_DATA = [
+  {
+    version: 'v0.70.0',
+    date: 'December 2026 — Engine v3.0',
+    items: [
+      "AI Agents (MCP) can now build and export a whole ad set: 36 tools cover everything you can do, from an empty project to the exported files. New: layers (add, change, delete, order, group, align, mask, duplicate, copy to other sizes), images (import, compress, auto-compress, crop and level), entrance / exit / FX animation and Move, brand elements and sets, canvases, frames (durations, transitions, skip, Frame Sync), tabs, link groups (including Live-Link and distribute), Auto-Resize, Auto-Arrange and saved placements, the data sheet and versions, the Assets panel, settings, undo / redo, and new / open / save / export (HTML5 zips for every version, PNG, video, GIF, preview portal).",
+      "AI Agents (MCP): the animation tools write exactly what the props panel writes — checked control by control against the panel for every layer type, every preset and every option (2,096 comparisons), and every preset is played back from the export.",
+      "AI Agents (MCP): every edit is one undo step, and a tool that fails part-way changes nothing. Deleting, replacing a project or a file, Auto-Resize, clearing canvases and changes that reach other projects need the agent to confirm with you first.",
+      "AI Agents (MCP): Folders agents can use (Settings ▸ AI Agents) — agents only open, import, save and export inside folders you add; anything else is refused, and existing files are only replaced when asked.",
+      "AI Agents (MCP): while an agent works, the canvas area gets a teal frame with an AI agent badge centred at its bottom (with Stop). It moves up above the timeline when that is open, and sits inside Isolation mode's outline so both show at once.",
+      "AI Agents (MCP): layer reads now show each data slot's column and the value of the version on screen.",
+      "Fix: a button with an Untype or Unreveal exit now leaves completely — its fill and border fade out with the text (or vanish as it ends with Fade BG off). Before, an empty button box stayed on screen after the text had gone.",
+      "Fix: Distribute & Link with only some canvases picked no longer copies the layer onto the canvases you did not pick. It links the original with the copies it made, and nothing else.",
+      "Fix: Auto-Arrange on 970×250 settles in one go. The text column was sized from where the logo, RFWN, CRICOS and button were before they moved, so running it a second time still widened the heading and subheading.",
+      "Fix: Clone on a single canvas gives the copy its own masks and element groups. Before, the copy's masks clipped the ORIGINAL canvas's images.",
+      "Fix: New Project no longer carries the previous project's link groups into the new file.",
+      "Fix: removing a frame also removes its per-frame background, so a frame added later does not inherit it.",
+      "Fix: the Isolation mode outline starts below the project tabs, so its label no longer sits on them."
+    ]
+  },
+  {
+    version: 'v0.69.0',
+    date: 'December 2026 — Engine v3.0',
+    items: [
+      "AI Agents (MCP) — first editing tool, adflow_set_background: an agent can set the canvas background colour (hex, rgb()/rgba() or a gradient) on every canvas or chosen ones, for every frame or for one frame only. One frame only means exactly that: the other frames keep the colour they showed, even when they had no colour of their own. Each change is one undo step, so Ctrl+Z in Adflow takes it back; colours that are not real colours are refused.",
+      "AI Agents (MCP): the main process now checks every tool's arguments with the same checker as the page, so a wrong argument to any tool — including the window screenshot — comes back as a message saying what to fix."
+    ]
+  },
   {
     version: 'v0.68.0',
     date: 'December 2026 — Engine v3.0',

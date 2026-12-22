@@ -8,6 +8,8 @@ This document is the official context dump for agents (Claude, Codex, etc.) pick
 >
 > **Desktop app (September 2026):** the same files also ship as an Electron application for Windows and macOS — see §8. **Nothing** in `scripts/`, `styles.css` or the three HTML pages was changed to make it work, and that is a constraint, not an accident: the desktop and hosted builds must stay byte-identical below `electron/`. Do not add a desktop-only code path to the app itself.
 >
+> **⚠ AI Agents / MCP — every feature must update the tools (December 2026, v0.68.0+):** Adflow has an MCP server so AI agents (Claude, Codex, Antigravity and any other MCP client) can use the app through tools. **Whenever you add or change a feature, update the MCP tools in the same change** — tool definition in `scripts/mcp-tools.js`, handler in `scripts/adflow-api*.js`, the manual's "AI Agents (MCP)" section in `scripts/docs-content.js` — and test it. A feature agents cannot reach, or a tool that no longer matches the app, is a bug. Full rules and file map: **§9**.
+>
 > **Themes (September 2026, v0.61.0):** there are exactly **two** — `default` (the bare `:root` palette) and `light` (`body.theme-light`). The other eleven palettes were removed. `normalizeTheme()` in `canvas-render.js` folds any unrecognised id from an old `.flow` back to `default`.
 
 ---
@@ -437,6 +439,13 @@ Both portals load the same `scripts/` files as the editor, so a missed `?v=` bum
 
 Skip the bump for trivial/internal-only changes (see the project memory on changelog workflow).
 
+### MCP tools — part of every feature (definition of done)
+Any user-visible feature or behaviour change is **not done** until the AI-agent tools match it. In the same change:
+1. Add or update the tool in `scripts/mcp-tools.js` (name, description, `inputSchema`, annotations) and its handler in `scripts/adflow-api*.js`.
+2. Update the manual's "AI Agents (MCP)" topics in `scripts/docs-content.js` (and the changelog entry says what agents can now do).
+3. Test it through a real MCP client (see §9 "Testing").
+If a feature is deliberately not exposed yet, add it to the plan in `MCP-SERVER-RESEARCH.md` (§8 / "Build status") so it is not forgotten. Single-source lists (e.g. `BRAND_ELEMENT_CATALOGUE`, `ADFLOW_FONT_OPTIONS`, `ANIM_*_PRESETS`, `PRESET_SIZES`) reach agents automatically — prefer extending those over hard-coding new lists.
+
 ### Severity Guide
 - **Patch (Z+1)**: bug fixes, UI polish, tuning.
 - **Minor (Y+1)**: new features, interface reorganizations, workflow changes.
@@ -566,3 +575,49 @@ This is worth saying out loud to users — it reads as data loss otherwise.
 
 Not yet verified on macOS: see `ELECTRON.md` for the open items (code signing
 and notarisation are the main ones — unsigned apps are blocked by Gatekeeper).
+
+---
+
+## 9. AI Agents (MCP)
+
+Adflow's desktop app hosts an **MCP (Model Context Protocol) server** so AI agents can use it through tools: read projects, render ads, validate, and edit. It must work with **any** MCP client; the priority clients are **Claude (Desktop and Code), Codex and Antigravity**. Design and history: `MCP-SERVER-RESEARCH.md` (repo root; has "Build status" and the test record).
+
+### The rule
+**Every feature change updates the MCP tools in the same change** (see §5, "MCP tools — part of every feature"). Agents should be able to do everything a designer can; a feature they cannot reach, or a tool whose behaviour no longer matches the app, is a bug.
+
+### File map
+| File | Role |
+|---|---|
+| `scripts/mcp-tools.js` | Tool **definitions**: the single source of truth, read by both the page and the main process. Also the shared argument checker `mcpCheckArgs`. Plain data + pure functions: no DOM, no Node APIs. |
+| `scripts/adflow-api.js` | Command layer core: queue (one call at a time), argument checks, shared helpers (`AdflowAPI.kit`), read tools, `adflow_batch`. Feature files add tools with `AdflowAPI.register({...})`. |
+| `scripts/adflow-api-edit.js` | Layers, props, images (import, compress, crop), arrange/mask/duplicate/copy-to, animation, Move FX, brand, clear canvases. |
+| `scripts/adflow-api-project.js` | Canvases (+ guides), frames (+ Frame Sync), tabs, undo/redo, settings, the Assets panel. |
+| `scripts/adflow-api-links.js` | Link groups (Live-Link, distribute, deletes), Auto-Resize, Auto-Arrange + saved placements, the data sheet and versions. |
+| `scripts/adflow-api-files.js` | New (empty / base project / startup template), open, save (project / template / base project), export (zip, png, video, gif, portal; per version). |
+| (agent frame) | `adflow-api.js` `showActivity` + `styles.css` `#agent-control-frame`: teal frame over `#canvas-area` with the badge, while tools run. |
+| `electron/mcp-server.js` | The MCP server (main process). Zero-dependency, stateless Streamable HTTP, JSON responses. Off by default; 127.0.0.1 only; per-install bearer key; Origin/Host checks; 413 over 4 MB. Forwards calls to the page via `executeJavaScript('AdflowAPI.call(...)')`. |
+| `electron/mcp-stdio-bridge.js` | stdio ⇄ HTTP bridge that agents launch (run with Adflow's own exe, `ELECTRON_RUN_AS_NODE=1`). Offline fallback lists tools and explains when Adflow is closed or access is off. |
+| `electron/mcp-files.js` | The only file access agents get: paths are checked against the folders the user shared (Settings ▸ AI Agents ▸ Folders); bytes move by one-time token over IPC, never through script source. |
+| `scripts/project-dialogs.js` | Settings ▸ AI Agents panel (on/off, Allow pictures, folders, Connect picker with ready-made settings for Claude Desktop, Claude Code, Codex, Antigravity, Other). |
+
+### Rules for tools
+- **Address everything by ID** (tab, canvas, layer, frame) — never "what is selected on screen". The 2026-07-28 MCP spec is stateless.
+- **No dialogs, prompts or file pickers.** Call the logic under the UI. Destructive tools require `confirm: true` and carry `destructiveHint: true`.
+- **One undo step per editing call**: finish with `kit.commitEdit()` (pushHistory + render). Call `kit.settleUserEdits()` first. Inside `adflow_batch` the step is taken once for the whole batch, and a failed step rolls the batch back.
+- **Errors are tool errors with the fix in the message** (e.g. the valid frame ids), not exceptions. Use `kit.ApiError`.
+- **Schemas**: JSON Schema subset every agent accepts — plain types, enum, min/max, minLength/maxLength, items, minItems/maxItems, `additionalProperties:false`. **No `anyOf`/`oneOf`/`$ref`** (Gemini-based agents such as Antigravity reject them).
+- **Mirror the panel exactly**: write the same fields the props panel writes, and call the same normalisers (e.g. `applyEffectPresetDefaults`, `panSyncDuration`, `applyClosestEdgeDirectionsAll`, `cleanupLinkGroups`). Read-only tools must change nothing (the test suite fingerprints the project before and after).
+- **Files**: only through `electron/mcp-files.js` (shared folders, `overwrite` explicit). Exports check every target path first (`kit.checkTargets`) so a clash is reported before slow work; the page stages bytes (`kit.stageWrite`) and returns `writeFiles`; `afterWrite` runs once they are on disk (e.g. marking a saved project clean).
+- **All or nothing**: `run()` snapshots the project before every editing tool and puts it back if the tool throws part-way.
+- **Undo steps must be exact**: `commitEdit()` runs render()'s normalisers first (roles, mask check, closest-edge directions) so undo/redo land exactly on what the agent made. If a new render-time normaliser is added to the app, add it there too.
+- **Live-Link**: render() re-syncs live groups from the user's *selected* layer, so an agent's edit to an unselected member is pushed through its live group (`pushLive`) or it would be reverted.
+- **Not undoable in the app → not in a batch**: asset library changes, global placements, files, tabs, settings.
+
+### Testing
+Never test against the user's real data. Run a separate instance: `ADFLOW_USER_DATA=<scratch folder> electron . --remote-debugging-port=9333` (launch from PowerShell — a backgrounded bash launch starts the window minimized), with a `mcp.json` in that folder set to `"enabled": true`. Drive it with the **official MCP TypeScript SDK client** over HTTP and over the stdio bridge, and check results against the app's own state (via DevTools `Runtime.evaluate`). The v0.68.0 suites covered: every tool on several projects (renders byte-identical to the PNG export), protocol, security, argument fuzzing, concurrency, settings, the bridge across app restarts. Do the same for every new tool, including an undo check (one undo step, undo restores the project exactly).
+
+v0.70.0 added (see `MCP-SERVER-RESEARCH.md` ▸ Build status for numbers):
+- **Panel differential** for animation: drive the props panel's own controls on layer A and the tool on an identical twin B, for every layer type, preset and visible control, and diff the layers. Any panel control the tool cannot express is a gap. Re-run it whenever the Animation section changes; extend the same approach to any other panel section that changes.
+- **Playback**: export each preset and capture frames with the video exporter's virtual clock (entrances settle, exits leave, FX keep moving, off is still).
+- **Coverage audit**: list every `data-k` control in `#props` for every layer type/state, every `ctx-*` menu command and toolbar button, and map each to a tool. Nothing may be left unmapped.
+- **End to end, MCP only**: build a multi-size, multi-frame, multi-version set from an empty project (brand, mask, animation, Auto-Resize, links, CSV data), save, reopen, export every version, and unzip the HTML5 to check each version's copy is baked in.

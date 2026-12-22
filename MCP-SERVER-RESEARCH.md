@@ -2,7 +2,7 @@
 
 Status: **phases 0–1 built in v0.68.0** (see "Build status" below). Research written against v0.67.0.
 
-## Build status (v0.68.0)
+## Build status (v0.70.0)
 
 Built and tested with the official MCP TypeScript SDK client (v1.32.3, protocol 2025-11-25) over both transports:
 
@@ -52,7 +52,30 @@ Tool schemas stay within the JSON Schema subset every major agent accepts: no an
 
 **Keeping it current:** see the box at the top of `scripts/mcp-tools.js`. Every Adflow feature change updates the tools and handlers, and the manual's "AI Agents (MCP)" section, in the same change. Brand elements, brand sets and fonts already come from shared lists, so additions reach agents automatically.
 
-Next: phase 2 (building tools with one undo step per command, plus `adflow_batch`), then phases 3–6 as planned below.
+**v0.69.0, phase 2 started:** `adflow_set_background` is the first editing tool. It does what the canvas Background field does, plus a "one frame only" guarantee: frame 1 also writes the base colour, so other frames that inherit it are pinned to their current colour first. It is one undo step and refuses anything that isn't a colour. 20 dedicated checks: stored state, real pixels in renders and the export HTML, one undo step, undo/redo exact, every colour form, injection attempts, and tabs.
+
+**v0.70.0, full coverage (phases 2–4):** 36 tools. An agent can build a complete set from an empty project through export with tools alone. A coverage audit listed every `data-k` control the props panel shows (for every layer type and state), every `ctx-*` menu command, every toolbar button, and the Settings, Project Settings, Export, Data, Assets, Crop and Compress dialogs, and mapped each one to a tool. Added in this pass: layers (`adflow_add_layer`, `adflow_update_layers`, `adflow_delete_layers`, `adflow_arrange` with duplicate / copy-to / reset), `adflow_import_image`, `adflow_image` (compress, auto-compress, crop & level, restore), `adflow_animate`, `adflow_move_fx`, `adflow_brand`, `adflow_clear_canvases`, `adflow_canvas` (+ guides), `adflow_frame` (+ Frame Sync), `adflow_tab`, `adflow_history`, `adflow_settings` (+ palette, Auto-Resize settings), `adflow_link` (+ Live-Link, distribute, deletes, rename), `adflow_auto_resize`, `adflow_auto_arrange` (+ saved placements), `adflow_data`, `adflow_assets`, `adflow_project_new` (empty / base project / startup template), `adflow_project_open`, `adflow_project_save` (project / template / base project), `adflow_export` (zip, png, video, gif, portal; per data version; ad server).
+
+Design points added:
+- every editing call is all or nothing (snapshot before, restored if the tool throws), one undo step, and the undo step includes render()'s normalisers so undo/redo are exact;
+- agent edits go through Live-Link groups (render() re-syncs live groups from the user's selection and would otherwise revert them);
+- action tools refuse arguments that belong to another action (private `actionArgs`);
+- files only in folders the user shares (`electron/mcp-files.js`), every target checked before slow exports, `overwrite` explicit;
+- a teal frame + badge over the canvas area while an agent works (follows the timeline; sits inside Isolation mode's outline).
+
+**v0.70.0 test record** (official MCP SDK client over HTTP and stdio, separate test instance, never the user's data): 466 checks, all passing —
+| Suite | Checks | What |
+|---|---|---|
+| protocol | 63 | versions, headers, security, argument fuzzing of every property of all 36 tools, per-action arguments |
+| tools (read) | 96 | every read tool on 4 projects, renders byte-identical to the PNG export, read-only fingerprint |
+| edit / layers / project / links / coverage | 127 | every editing action: state as the panel writes it, exactly one undo step, undo and redo exact, refusals change nothing, all-or-nothing rollback |
+| animation differential | 33 (2,096 cases) | for 8 layer types × every entrance / exit / FX preset × every control the panel shows: panel on layer A, tool on twin B, layers identical; 0 gaps |
+| animation playback | 99 | every preset exported and frame-captured: entrances settle, exits leave, FX move, off is still |
+| files / export | 15 | save / open / new, overwrite, path escapes refused, zip (same size as the app's), png, gif, video, portal, data versions |
+| end to end | 17 | MCP only: 5 sizes × 3 frames × 4 versions, brand, pixel mask (pixel-checked on every size), animation, Auto-Resize, links, CSV data, save + reopen identical, 20 version zips each with its own copy |
+| lifecycle | 16 | on/off, pictures switch, Stop, agent frame over the canvas area and above the expanded timeline, bridge across restarts |
+
+App issues the tests found, all fixed in the app in v0.70.0 (suite `appfix`, 13 checks through the app's own UI paths): a button with an Untype / Unreveal exit leaves its box on screen after the text has gone; Distribute & Link with some canvases picked also copies onto the canvases that were not picked (the tool links only the chosen copies); Auto-Arrange needs two passes to settle on 970×250 (the tool repeats until stable); New Project keeps the previous project's link groups (the tool clears them); single-canvas Clone does not remap mask targets (the tool's duplicate does); removing a frame leaves its per-frame background slot (the tool prunes it); the Isolation mode label overlaps the tab bar.
 
 ## 1. What "full tool use" means here
 

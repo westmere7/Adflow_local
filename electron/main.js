@@ -212,7 +212,7 @@ async function main() {
   registerExportFolderIpc({ ipcMain, dialog, shell, BrowserWindow, getOrigin: () => origin });
   // AI agents (MCP): off until the user turns it on in Settings ▸ AI Agents.
   mcp = createMcpController({
-    app, ipcMain,
+    app, ipcMain, dialog,
     getWindow: () => BrowserWindow.getAllWindows().find(w => !w.isDestroyed()) || null,
     getOrigin: () => origin
   });

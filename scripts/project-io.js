@@ -992,6 +992,12 @@ async function removeActiveFrame() {
       Object.keys(e.frameVis).forEach(k => { if (!state.frames.some(f => String(f.id) === k)) delete e.frameVis[k]; });
       if (!Object.keys(e.frameVis).length) delete e.frameVis;
     });
+    // Same for the frame's own background, which a new frame reusing the id
+    // would otherwise inherit.
+    if (c.bgByFrame) {
+      Object.keys(c.bgByFrame).forEach(k => { if (!state.frames.some(f => String(f.id) === k)) delete c.bgByFrame[k]; });
+      if (!Object.keys(c.bgByFrame).length) delete c.bgByFrame;
+    }
   });
 
   deselectNonPersistentLayers();

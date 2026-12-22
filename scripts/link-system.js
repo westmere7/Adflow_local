@@ -1071,6 +1071,7 @@ async function distributeElements(sel, opts = {}) {
   }
 
   const b = selectionBoundsOf(sel);
+  const copiesOf = new Map();   // source id → the copies made on the chosen canvases
 
   plan.forEach(({ canvas: tc, conflicts }) => {
     // A replaced counterpart hands its link-group membership to the copy, so a
@@ -1136,11 +1137,34 @@ async function distributeElements(sel, opts = {}) {
     // acceptable; unreachable layers are not.
     nudgeUnitsOnCanvas(clones, tc);
     clones.forEach(cl => insertAtGroupEnd(tc.elements, cl));
+    sel.forEach((s, i) => { if (!copiesOf.has(s.id)) copiesOf.set(s.id, []); copiesOf.get(s.id).push(clones[i]); });
   });
 
   if (link) {
-    // Every canvas now holds a counterpart, so this only does the linking half.
-    sel.forEach(el => autoAddAndLink(el, true));
+    // Link each layer with the copies just made — on the chosen canvases only.
+    // (This used to go through autoAddAndLink, which also copies the layer onto
+    // every canvas that lacks it, so canvases that were NOT picked got copies.)
+    // The copies are already identical apart from their scaled geometry, so
+    // nothing is pushed: pushing would undo the scaling where Transform syncs.
+    if (!state.linkGroups) state.linkGroups = {};
+    sel.forEach(src => {
+      const cat = getElementCategory(src);
+      const copies = copiesOf.get(src.id) || [];
+      if (!cat || !copies.length) return;
+      let gid = (src.linkGroupId && state.linkGroups[src.linkGroupId]) ? src.linkGroupId : null;
+      if (!gid) {
+        gid = 'lg_' + uid();
+        state.linkGroups[gid] = { id: gid, name: baseLayerLabel(src) + ' Group', category: cat, syncProperties: getDefaultSync(src) };
+        if (typeof dmMigrateSlotKey === 'function') dmMigrateSlotKey(src, gid);
+        src.linkGroupId = gid;
+      }
+      copies.forEach(cp => {
+        if (cp.linkGroupId === gid) return;
+        if (!canElementJoinGroup(cp, gid)) return;
+        if (typeof dmMigrateSlotKey === 'function') dmMigrateSlotKey(cp, gid);
+        cp.linkGroupId = gid;
+      });
+    });
   }
 
   if (typeof cleanupLinkGroups === 'function') cleanupLinkGroups();

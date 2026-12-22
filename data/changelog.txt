@@ -1,6 +1,37 @@
 RMIT Adflow - Version & Changelog History
 
-v0.68.0 (Current) - December 2026 — Engine v3.0
+v0.70.0 (Current) - December 2026 — Engine v3.0
+- AI Agents (MCP): agents can build and export a whole ad set - 36 tools
+  covering layers, images (compress, crop), animation and Move, brand,
+  canvases, frames, tabs, link groups, Auto-Resize / Auto-Arrange,
+  placements, data versions, assets, settings, undo, and new / open /
+  save / export (HTML5 per version, PNG, video, GIF, preview portal).
+- AI Agents (MCP): animation tools write exactly what the props panel
+  writes (2,096 panel-vs-tool comparisons); every preset plays in export.
+- AI Agents (MCP): every edit is one undo step; a failed tool changes
+  nothing; deletes, replacements and Auto-Resize need confirmation.
+- AI Agents (MCP): Folders agents can use - files only inside folders you
+  share in Settings > AI Agents.
+- AI Agents (MCP): teal frame + AI agent badge (with Stop) around the canvas
+  area while an agent works; clears the timeline and isolation outline.
+- AI Agents (MCP): layer reads show data-slot columns and version values.
+- Fix: button with Untype / Unreveal exit now leaves fully (box and border
+  fade out with the text) instead of leaving an empty box.
+- Fix: Distribute & Link copies only onto the canvases you picked.
+- Fix: Auto-Arrange on 970x250 settles in one run.
+- Fix: single-canvas Clone remaps masks and groups to the copy.
+- Fix: New Project starts without the old project's link groups.
+- Fix: removing a frame removes its per-frame background.
+- Fix: Isolation mode outline starts below the project tabs.
+
+v0.69.0 - December 2026 — Engine v3.0
+- AI Agents (MCP): first editing tool, adflow_set_background - canvas
+  background on every or chosen canvases, every frame or one frame only
+  (other frames keep their colour). One undo step; non-colours refused.
+- AI Agents (MCP): every tool's arguments are checked in the main process
+  too, so wrong arguments always come back as a fixable message.
+
+v0.68.0 - December 2026 — Engine v3.0
 - AI Agents (MCP), phase 1 (desktop app): Settings > AI Agents lets MCP
   agents (Claude, Codex, Antigravity and others) read the project, render
   ads (any size, frame or version, or all sizes on one sheet), screenshot

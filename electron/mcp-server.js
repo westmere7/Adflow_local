@@ -31,14 +31,15 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { MCP_TOOL_DEFS, MCP_SERVER_INSTRUCTIONS, mcpListedTools, mcpCheckArgs } = require('../scripts/mcp-tools.js');
+const { MCP_TOOL_DEFS, MCP_SERVER_INSTRUCTIONS, mcpListedTools, mcpCheckToolArgs } = require('../scripts/mcp-tools.js');
+const { createFileBroker } = require('./mcp-files.js');
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const PREFERRED_MCP_PORT = 47621;
 const MAX_BODY = 4 * 1024 * 1024;
 const CALL_TIMEOUT_MS = 180000;
 
-function createMcpController({ app, ipcMain, getWindow, getOrigin }) {
+function createMcpController({ app, ipcMain, dialog, getWindow, getOrigin }) {
   const configPath = path.join(app.getPath('userData'), 'mcp.json');
   let config = readConfig();
   let server = null;
@@ -50,8 +51,11 @@ function createMcpController({ app, ipcMain, getWindow, getOrigin }) {
     if (typeof c.token !== 'string' || c.token.length < 32) c.token = crypto.randomBytes(32).toString('hex');
     c.enabled = c.enabled === true;
     c.allowImages = c.allowImages !== false;
+    // Folders the user shared with agents (Settings ▸ AI Agents ▸ Folders).
+    c.folders = Array.isArray(c.folders) ? c.folders.filter(f => typeof f === 'string' && path.isAbsolute(f)) : [];
     return c;
   }
+  const files = createFileBroker({ getFolders: () => config.folders });
   function writeConfig() {
     const out = { ...config, port: port || null, pid: server ? process.pid : null, updatedAt: new Date().toISOString() };
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
@@ -89,23 +93,52 @@ function createMcpController({ app, ipcMain, getWindow, getOrigin }) {
     BrowserWindow.getAllWindows().forEach(w => { try { if (!w.isDestroyed()) w.webContents.setBackgroundThrottling(on); } catch (e) { /* closing */ } });
   }
 
-  async function callInPage(name, args) {
+  async function callInPage(name, args, def) {
     const win = getWindow();
     if (!win || win.isDestroyed()) return toolError('The Adflow window is not open.');
     win.webContents.setBackgroundThrottling(false);
+    // A tool that reads a file: check the path against the shared folders and
+    // stage the bytes; the page takes them by token (never via script source).
+    let pageArgs = args || {};
+    if (def.readsFile && pageArgs[def.readsFile.arg] !== undefined) {
+      try {
+        const staged = files.stageRead(pageArgs[def.readsFile.arg], { exts: def.readsFile.exts });
+        pageArgs = { ...pageArgs, __file: staged };
+      } catch (e) { return toolError(e.message); }
+    }
+    const timeout = def.timeoutMs || CALL_TIMEOUT_MS;
     const js = `(window.AdflowAPI && window.AdflowAPI.ready)
-      ? window.AdflowAPI.call(${JSON.stringify(name)}, ${JSON.stringify(args || {})})
+      ? window.AdflowAPI.call(${JSON.stringify(name)}, ${JSON.stringify(pageArgs)})
       : { isError: true, text: 'Adflow is still starting. Try again in a moment.' }`;
     let timer;
+    let r;
     try {
-      const r = await Promise.race([
+      r = await Promise.race([
         win.webContents.executeJavaScript(js, true),
-        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), CALL_TIMEOUT_MS); })
+        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), timeout); })
       ]);
-      return toMcpResult(r);
     } catch (e) {
-      return toolError(e && e.message === 'timeout' ? `${name} took longer than ${CALL_TIMEOUT_MS / 1000}s and was abandoned.` : `Adflow could not run ${name}: ${e && e.message ? e.message : e}`);
+      return toolError(e && e.message === 'timeout' ? `${name} took longer than ${timeout / 1000}s and was abandoned.` : `Adflow could not run ${name}: ${e && e.message ? e.message : e}`);
     } finally { clearTimeout(timer); }
+    if (r && pageArgs.__file) files.drop([pageArgs.__file.token]);
+    // A tool that writes files: the page staged the bytes; write them here.
+    if (r && Array.isArray(r.writeFiles) && r.writeFiles.length) {
+      if (r.isError) { files.drop(r.writeFiles.map(f => f.token)); return toMcpResult(r); }
+      try {
+        const written = files.writeAll(r.writeFiles, { overwrite: !!(args && args.overwrite) });
+        const list = written.map(w => `${w.path} (${Math.round(w.bytes / 1024)} KB)`).join('\n');
+        r = { ...r, text: `${r.text || 'Done.'}\n${list}`, structured: { ...(r.structured || {}), written } };
+        // Tell the page the files are on disk (e.g. a saved project is now clean).
+        if (r.afterWrite) {
+          try { await win.webContents.executeJavaScript(`window.AdflowAPI && window.AdflowAPI.afterWrite(${JSON.stringify(r.afterWrite)}, ${JSON.stringify(written)})`, true); }
+          catch (e) { /* the files are written; the page note is best effort */ }
+        }
+      } catch (e) {
+        files.drop(r.writeFiles.map(f => f.token));
+        return toolError(e.message);
+      }
+    }
+    return toMcpResult(r);
   }
 
   async function callInMain(name, args) {
@@ -139,13 +172,13 @@ function createMcpController({ app, ipcMain, getWindow, getOrigin }) {
     if (!def) return { rpcError: { code: -32602, message: `Unknown tool: ${name}` } };
     const args = (params && params.arguments) != null ? params.arguments : {};
     // Same checker as the page: bad arguments are a tool error the model can fix.
-    const argError = mcpCheckArgs(def.inputSchema, args);
+    const argError = mcpCheckToolArgs(def, args);
     if (argError) return toolError(argError);
     if (def.returnsImage && !config.allowImages) {
       return toolError('Pictures of ads are switched off in Adflow (Settings ▸ AI Agents ▸ Allow pictures). Ask the user to turn it on, or use adflow_list_layers and adflow_validate instead.');
     }
     if (def.where === 'main') return callInMain(name, args);
-    return callInPage(name, args);
+    return callInPage(name, args, def);
   }
 
   // ---- JSON-RPC ---------------------------------------------------------------
@@ -285,6 +318,7 @@ function createMcpController({ app, ipcMain, getWindow, getOrigin }) {
       url: port ? `http://127.0.0.1:${port}/mcp` : null,
       token: config.token,
       allowImages: config.allowImages,
+      folders: config.folders.slice(),
       configPath,
       bridgePath,
       execPath: process.execPath,
@@ -304,6 +338,39 @@ function createMcpController({ app, ipcMain, getWindow, getOrigin }) {
   ipcMain.handle('adflow:mcp-set-allow-images', (event, on) => {
     if (!fromApp(event)) return null;
     config.allowImages = !!on;
+    writeConfig();
+    return status();
+  });
+  // Bytes between page and main (file-reading and file-writing tools).
+  ipcMain.handle('adflow:mcp-take-bytes', (event, token) => {
+    if (!fromApp(event)) return null;
+    const b = files.take(token);
+    return b ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null;
+  });
+  ipcMain.handle('adflow:mcp-put-bytes', (event, data) => {
+    if (!fromApp(event)) return null;
+    return files.put(data);
+  });
+  ipcMain.handle('adflow:mcp-check-paths', (event, paths, overwrite) => {
+    if (!fromApp(event)) return null;
+    try { return { ok: true, paths: files.checkTargets(Array.isArray(paths) ? paths.map(String) : [], { overwrite: !!overwrite }) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Folders shared with agents.
+  ipcMain.handle('adflow:mcp-add-folder', async (event) => {
+    if (!fromApp(event)) return null;
+    const win = getWindow();
+    const res = await dialog.showOpenDialog(win, { title: 'Share a folder with AI agents', properties: ['openDirectory', 'createDirectory'] });
+    if (!res.canceled && res.filePaths && res.filePaths[0]) {
+      const f = res.filePaths[0];
+      if (!config.folders.some(x => x.toLowerCase() === f.toLowerCase())) config.folders.push(f);
+      writeConfig();
+    }
+    return status();
+  });
+  ipcMain.handle('adflow:mcp-remove-folder', (event, folder) => {
+    if (!fromApp(event)) return null;
+    config.folders = config.folders.filter(f => f !== folder);
     writeConfig();
     return status();
   });

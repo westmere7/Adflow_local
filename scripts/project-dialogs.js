@@ -131,6 +131,9 @@ async function createNewProject({ name, sizes, presetIndices, sizeLimitKb, bgCol
   // A new project starts with one tab: none of the old project's tabs survive.
   delete state.tabs;
   delete state.activeTabId;
+  // …nor its link groups (the new canvases are empty, so every one would be an
+  // orphan carried into the new project's file).
+  state.linkGroups = {};
   state.canvases = canvases;
   state.activeCanvasId = canvases[0] ? canvases[0].id : null;
   state.canvasSelection = [];
@@ -2338,20 +2341,27 @@ function runAutoArrange(canvasId, selectedIds) {
     const subheadingEl = canvas.elements.find(el => el.role === 'subheading');
     const buttonEl = canvas.elements.find(el => el.role === 'cta-button');
 
-    let maxRight = config.safezone.maxX;
-    const rightSideElements = [logoEl, taglineEl, cricosEl].filter(el => {
-      if (!el) return false;
-      const cx = el.x + el.width / 2;
-      return cx > 485;
-    });
-    if (rightSideElements.length > 0) {
-      const minX = Math.min(...rightSideElements.map(el => el.x));
-      maxRight = Math.min(maxRight, minX - 8);
-    }
-    if (buttonEl && buttonEl.x >= 73) {
-      maxRight = Math.min(maxRight, buttonEl.x - 8);
-    }
-    const targetW = Math.max(50, maxRight - 73);
+    // The text column runs from x 73 to just short of whatever sits on the right
+    // (brand elements, the CTA). Measured again once those have been placed below:
+    // measuring only beforehand used their OLD positions, so a second Auto-Arrange
+    // still changed the layout (430 → 555px wide headings on a fresh canvas).
+    const textColumnWidth = () => {
+      let maxRight = config.safezone.maxX;
+      const rightSideElements = [logoEl, taglineEl, cricosEl].filter(el => {
+        if (!el) return false;
+        const cx = el.x + el.width / 2;
+        return cx > 485;
+      });
+      if (rightSideElements.length > 0) {
+        const minX = Math.min(...rightSideElements.map(el => el.x));
+        maxRight = Math.min(maxRight, minX - 8);
+      }
+      if (buttonEl && buttonEl.x >= 73) {
+        maxRight = Math.min(maxRight, buttonEl.x - 8);
+      }
+      return Math.max(50, maxRight - 73);
+    };
+    const targetW = textColumnWidth();
 
     if (headingEl) {
       if (isSelected(headingEl)) {
@@ -2445,6 +2455,15 @@ function runAutoArrange(canvasId, selectedIds) {
 
     if (solveBrandElements(canvas, present, config)) {
       changed = true;
+    }
+
+    // Now that the brand elements and the CTA are where they end up, fit the text
+    // column to them (see textColumnWidth).
+    const finalW = textColumnWidth();
+    if (finalW !== targetW) {
+      [headingEl, subheadingEl].forEach(el => {
+        if (el && el.autoArranged && isSelected(el) && el.x === 73) { el.width = finalW; changed = true; }
+      });
     }
   }
 
@@ -3035,6 +3054,17 @@ function openSettings() {
                   ${row('mcp-enabled', 'Allow AI agents to use Adflow', false, 'Turns the connection on or off right away. Only apps on this computer can connect, with the key below; web pages cannot.')}
                   ${row('mcp-images', 'Allow pictures of ads', true, 'Agents can see rendered ads and the Adflow window. Pictures of unreleased work are sent to the AI provider, as anything you paste into a chat would be.')}
                   <div id="mcp-status" style="font-size:11px; color:var(--text-label); padding:2px 10px 6px;">Checking…</div>
+                  <!-- Folders agents may read and write (electron/mcp-files.js). Opening and
+                       saving .flow files, importing CSVs and images, and every export happen
+                       only inside these. -->
+                  <div id="mcp-folders-block" style="display:flex; flex-direction:column; gap:6px; background:var(--bg-input); border:1px solid var(--border-light); border-radius:6px; padding:10px 12px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="flex:1; font-size:12px; color:var(--text-main);">Folders agents can use</span>
+                      <button class="btn" id="mcp-add-folder" title="Share a folder with AI agents: they can open, save and export files inside it, and nowhere else" style="padding:4px 10px; font-size:11px;">Add folder…</button>
+                    </div>
+                    <div id="mcp-folder-list" style="display:flex; flex-direction:column; gap:4px;"></div>
+                    <div style="font-size:10px; color:var(--text-muted); line-height:1.5;">Agents can open and save projects, import data sheets and images, and export ads only inside these folders. With none, they can still work on the open project but not touch files.</div>
+                  </div>
                   <div id="mcp-connect" style="display:flex; flex-direction:column; gap:8px; background:var(--bg-input); border:1px solid var(--border-light); border-radius:6px; padding:10px 12px;">
                     <div style="display:flex; align-items:center; gap:8px;">
                       <label for="mcp-client" style="font-size:12px; color:var(--text-main);">Connect</label>
@@ -3235,8 +3265,15 @@ function openSettings() {
         ? `<span style="color:#10b981;">●</span> On, ${st.toolCount} tools, listening on this computer only (127.0.0.1:${st.port}).`
         : `<span style="color:var(--text-muted);">●</span> Off. Agents that try to connect are told to ask you to turn it on.`;
       q('#mcp-config-path').textContent = st.configPath;
+      const list = q('#mcp-folder-list');
+      const esc2 = (v) => String(v).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+      list.innerHTML = (st.folders || []).length
+        ? st.folders.map(f => `<div style="display:flex; align-items:center; gap:8px; font-size:11px;"><code style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc2(f)}">${esc2(f)}</code><button class="btn mcp-remove-folder" data-folder="${esc2(f)}" title="Stop sharing this folder" style="padding:2px 8px; font-size:10px;">Remove</button></div>`).join('')
+        : '<div style="font-size:11px; color:var(--text-muted);">None yet.</div>';
+      list.querySelectorAll('.mcp-remove-folder').forEach(b => b.addEventListener('click', async () => paint(await mcpApi.removeFolder(b.dataset.folder))));
       showClient();
     };
+    q('#mcp-add-folder').addEventListener('click', async () => paint(await mcpApi.addFolder()));
     const savedClient = localStorage.getItem('adflow-mcp-client');
     if (savedClient && CLIENTS[savedClient]) q('#mcp-client').value = savedClient;
     q('#mcp-client').addEventListener('change', () => { localStorage.setItem('adflow-mcp-client', q('#mcp-client').value); showClient(); });

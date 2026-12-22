@@ -35,6 +35,12 @@ contextBridge.exposeInMainWorld('adflowDesktop', Object.freeze({
     status: () => ipcRenderer.invoke('adflow:mcp-status'),
     setEnabled: (on) => ipcRenderer.invoke('adflow:mcp-set-enabled', !!on),
     setAllowImages: (on) => ipcRenderer.invoke('adflow:mcp-set-allow-images', !!on),
-    newToken: () => ipcRenderer.invoke('adflow:mcp-new-token')
+    newToken: () => ipcRenderer.invoke('adflow:mcp-new-token'),
+    addFolder: () => ipcRenderer.invoke('adflow:mcp-add-folder'),
+    removeFolder: (folder) => ipcRenderer.invoke('adflow:mcp-remove-folder', String(folder)),
+    // File bytes for agent tools (electron/mcp-files.js): only by one-time token.
+    takeBytes: (token) => ipcRenderer.invoke('adflow:mcp-take-bytes', String(token)),
+    putBytes: (data) => ipcRenderer.invoke('adflow:mcp-put-bytes', data),
+    checkPaths: (paths, overwrite) => ipcRenderer.invoke('adflow:mcp-check-paths', paths, !!overwrite)
   })
 }));

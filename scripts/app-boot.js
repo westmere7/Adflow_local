@@ -1226,7 +1226,16 @@ document.addEventListener('contextmenu', (e) => {
       clone.id = uid();
       clone.workspaceX += 40;
       clone.workspaceY += 40;
-      clone.elements.forEach(el => el.id = uid());
+      // New ids for every layer, with the references inside the canvas following
+      // them (element groups, the image a mask clips) — as Clone of several
+      // canvases does. Without this the copy's masks pointed at the ORIGINAL
+      // canvas's images and its groups were shared with the original's.
+      const idMap = new Map(), gMap = new Map();
+      clone.elements.forEach(el => {
+        const nid = uid(); idMap.set(el.id, nid); el.id = nid;
+        if (el.groupId) { if (!gMap.has(el.groupId)) gMap.set(el.groupId, uid()); el.groupId = gMap.get(el.groupId); }
+      });
+      clone.elements.forEach(el => { if (el.maskTargetId && idMap.has(el.maskTargetId)) el.maskTargetId = idMap.get(el.maskTargetId); });
       state.canvases.push(clone);
       state.activeCanvasId = clone.id;
       pushHistory();
@@ -2260,7 +2269,7 @@ let _appUpdatePollTimer = null;
 // Do not put a version string anywhere else. Three of them had already drifted
 // apart when this was written.
 // ---------------------------------------------------------------------------
-const APP_VERSION_FALLBACK = 'v0.68.0';
+const APP_VERSION_FALLBACK = 'v0.70.0';
 
 function getAppVersion() {
   return (typeof _appBootVersion === 'string' && _appBootVersion) ? _appBootVersion : APP_VERSION_FALLBACK;
