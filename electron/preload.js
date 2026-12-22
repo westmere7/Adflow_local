@@ -7,6 +7,8 @@
 // Published:
 //   isDesktop / platform / electronVersion — read-only markers, so page code can
 //     tell it is in the desktop build (export-pipeline.js reads isDesktop).
+//   mcp — status / setEnabled / setAllowImages / newToken for the AI Agents
+//     settings (electron/mcp-server.js holds the server and the token).
 //   Export to a folder — three calls that let an export of several files land in
 //     a folder directly instead of inside a zip:
 //       pickExportFolder(title)            the system folder dialog → { token, folder } | null
@@ -25,5 +27,14 @@ contextBridge.exposeInMainWorld('adflowDesktop', Object.freeze({
   electronVersion: process.versions.electron,
   pickExportFolder: (title) => ipcRenderer.invoke('adflow:pick-export-folder', String(title || '')),
   writeExportFile: (token, relPath, data) => ipcRenderer.invoke('adflow:write-export-file', String(token), String(relPath), data),
-  finishExportFolder: (token, reveal) => ipcRenderer.invoke('adflow:finish-export-folder', String(token), !!reveal)
+  finishExportFolder: (token, reveal) => ipcRenderer.invoke('adflow:finish-export-folder', String(token), !!reveal),
+  // AI agents (MCP) — the Settings ▸ AI Agents panel and the activity Stop button.
+  // The server itself lives in the main process (electron/mcp-server.js); the
+  // page only turns it on or off and reads how to connect.
+  mcp: Object.freeze({
+    status: () => ipcRenderer.invoke('adflow:mcp-status'),
+    setEnabled: (on) => ipcRenderer.invoke('adflow:mcp-set-enabled', !!on),
+    setAllowImages: (on) => ipcRenderer.invoke('adflow:mcp-set-allow-images', !!on),
+    newToken: () => ipcRenderer.invoke('adflow:mcp-new-token')
+  })
 }));

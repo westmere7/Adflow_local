@@ -313,7 +313,9 @@ const SETTINGS_STORAGE_KEYS = Object.freeze([
   'sync-layers-all-frames', 'sync-frames-clear', 'dist-all-canvases',
   'adflow-sequencer-expanded', 'adflow-sequencer-grid', 'adflow-sequencer-showall',
   // Interface size (ui-scale.js) — the editor's own UI, never the ads.
-  'adflow-ui-scale'
+  'adflow-ui-scale',
+  // Settings ▸ AI Agents: which app's connection settings to show.
+  'adflow-mcp-client'
 ]);
 // Prefix families: panel collapse state, and the option checkboxes of the
 // Distribute and Frame Sync panels (sync-frames-visibility, dist-lock, …).

@@ -1,6 +1,16 @@
 RMIT Adflow - Version & Changelog History
 
-v0.67.0 (Current) - December 2026 — Engine v3.0
+v0.68.0 (Current) - December 2026 — Engine v3.0
+- AI Agents (MCP), phase 1 (desktop app): Settings > AI Agents lets MCP
+  agents (Claude, Codex, Antigravity and others) read the project, render
+  ads (any size, frame or version, or all sizes on one sheet), screenshot
+  the window, validate, read the manual and switch tabs. Off by default;
+  127.0.0.1 only, per-computer key, web pages refused. Ready-made settings
+  for Claude Desktop, Claude Code, Codex and Antigravity; generic stdio or
+  HTTP for any other MCP app. Activity pill with Stop; "Allow pictures of
+  ads" switch.
+
+v0.67.0 - December 2026 — Engine v3.0
 - Interface size (Settings > General & View): 80-150% for toolbar, panels,
   tab bar, timeline, menus and dialogs. Ads untouched: the board stays at true
   pixels (100% zoom = real size) and exports are identical at every size.

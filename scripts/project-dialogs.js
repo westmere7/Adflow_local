@@ -2834,6 +2834,7 @@ function openSettings() {
               <button class="settings-tab-btn-vertical" data-tab="validation" title="Which problems the validation panel flags, and the ad weight limit it holds you to">Validation &amp; QC</button>
               <button class="settings-tab-btn-vertical" data-tab="performance" title="Undo history depth, autosave interval and export defaults">History &amp; Export</button>
               <button class="settings-tab-btn-vertical" data-tab="backup" title="Save your settings to a file, or load them from one — to move your setup to another machine, the desktop app or another browser">Backup &amp; Transfer</button>
+              <button class="settings-tab-btn-vertical" data-tab="agents" title="Let AI agents such as Claude use Adflow on this computer (MCP)">AI Agents</button>
             </div>
             
             <!-- Right Panels Content -->
@@ -3021,6 +3022,43 @@ function openSettings() {
                   </div>
                 </section>
               </div>
+
+              <!-- AI Agents (MCP): electron/mcp-server.js. Applies right away, like the
+                   Base project buttons — it is a connection, not a preference to preview. -->
+              <div class="settings-tab-panel" id="panel-agents" style="display:none; flex-direction:column; gap:14px;">
+                <section style="display:flex; flex-direction:column; gap:8px;">
+                  <h3 style="margin:0 0 4px; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600;">AI Agents (MCP)</h3>
+                  <div style="font-size:11px; color:var(--text-muted); line-height:1.5;">
+                    AI agents that support the Model Context Protocol (MCP) — Claude, Codex, Antigravity, Cursor, Gemini CLI and others — can use Adflow on this computer: read the project, look at the ads, check them against Validation and Audit, and read the manual. Everything they do shows on screen, and you can stop them at any time.
+                  </div>
+                  ${(window.adflowDesktop && window.adflowDesktop.mcp) ? `
+                  ${row('mcp-enabled', 'Allow AI agents to use Adflow', false, 'Turns the connection on or off right away. Only apps on this computer can connect, with the key below; web pages cannot.')}
+                  ${row('mcp-images', 'Allow pictures of ads', true, 'Agents can see rendered ads and the Adflow window. Pictures of unreleased work are sent to the AI provider, as anything you paste into a chat would be.')}
+                  <div id="mcp-status" style="font-size:11px; color:var(--text-label); padding:2px 10px 6px;">Checking…</div>
+                  <div id="mcp-connect" style="display:flex; flex-direction:column; gap:8px; background:var(--bg-input); border:1px solid var(--border-light); border-radius:6px; padding:10px 12px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <label for="mcp-client" style="font-size:12px; color:var(--text-main);">Connect</label>
+                      <select id="mcp-client" title="Which AI app to set up. Any app that supports MCP can connect; these have ready-made settings" style="flex:1; background:var(--bg-panel); border:1px solid var(--border-light); color:var(--text-main); border-radius:4px; padding:4px 8px; font-family:inherit; font-size:12px;">
+                        <option value="claude-desktop">Claude Desktop</option>
+                        <option value="claude-code">Claude Code</option>
+                        <option value="codex">Codex (OpenAI)</option>
+                        <option value="antigravity">Antigravity (Google)</option>
+                        <option value="other">Other MCP app</option>
+                      </select>
+                      <button class="btn" id="mcp-copy" title="Copy the settings shown below" style="padding:4px 10px; font-size:11px;">Copy</button>
+                    </div>
+                    <div id="mcp-howto" style="font-size:10px; color:var(--text-muted); line-height:1.5;"></div>
+                    <textarea id="mcp-snippet" readonly spellcheck="false" style="width:100%; height:130px; resize:vertical; font-family:ui-monospace,Consolas,monospace; font-size:10.5px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-light); border-radius:4px; padding:6px 8px; box-sizing:border-box;"></textarea>
+                    <div style="display:flex; align-items:center; gap:8px; border-top:1px solid var(--border-light); padding-top:8px;">
+                      <span style="flex:1; font-size:10px; color:var(--text-muted); line-height:1.5;">The key is kept in <code id="mcp-config-path">mcp.json</code>. Settings that start Adflow's bridge read it themselves; HTTP settings carry it and need copying again after a new key.</span>
+                      <button class="btn" id="mcp-new-key" title="Make a new key. Apps connected over HTTP must be set up again; apps that start Adflow's bridge keep working" style="padding:4px 10px; font-size:11px; white-space:nowrap;">New key</button>
+                    </div>
+                  </div>` : `
+                  <div style="font-size:12px; color:var(--text-main); background:var(--bg-input); border:1px solid var(--border-light); border-radius:6px; padding:10px 12px; line-height:1.5;">
+                    AI agents connect through the Adflow desktop app (Windows and Mac). A web page cannot host the connection.
+                  </div>`}
+                </section>
+              </div>
             </div>
           </div>
           
@@ -3134,6 +3172,87 @@ function openSettings() {
       revertToInitial();
     }
   });
+
+  // ---- AI Agents (MCP) panel ---------------------------------------------------
+  // Talks to electron/mcp-server.js through the preload bridge; changes apply
+  // immediately and are not part of Save / Cancel.
+  const mcpApi = window.adflowDesktop && window.adflowDesktop.mcp;
+  if (mcpApi) {
+    const q = (sel) => bg.querySelector(sel);
+    const quoteArg = (s) => `"${String(s).replace(/"/g, '\\"')}"`;
+    // Ready-made settings per AI app. Every app speaks the same MCP; only where
+    // the settings go differs. Apps that start a local program use Adflow's
+    // stdio bridge (run with Adflow's own executable, so nothing else is needed);
+    // "Other" also shows the HTTP endpoint.
+    const tomlStr = (v) => `'${String(v).replace(/'/g, "''")}'`;   // TOML literal string: no escapes needed for Windows paths
+    const stdioEntry = (st, extra = {}) => ({ command: st.execPath, args: [st.bridgePath, '--config', st.configPath], env: { ELECTRON_RUN_AS_NODE: '1' }, ...extra });
+    const inner = (obj) => JSON.stringify(obj, null, 2).replace(/^\{\n|\n\}$/g, '');
+    const CLIENTS = {
+      'claude-desktop': {
+        howto: 'Claude Desktop ▸ Settings ▸ Developer ▸ Edit Config: paste this inside "mcpServers", save, and restart Claude Desktop.',
+        text: (st) => inner({ adflow: stdioEntry(st) })
+      },
+      'claude-code': {
+        howto: 'Run this in a terminal. Add --scope user to use Adflow in every project.',
+        text: (st) => `claude mcp add adflow -e ELECTRON_RUN_AS_NODE=1 -- ${quoteArg(st.execPath)} ${quoteArg(st.bridgePath)} --config ${quoteArg(st.configPath)}`
+      },
+      'codex': {
+        howto: 'Add this to ~/.codex/config.toml (Windows: %USERPROFILE%\\.codex\\config.toml), then start a new Codex session. Works for the Codex CLI and the Codex IDE extension.',
+        text: (st) => [
+          '[mcp_servers.adflow]',
+          `command = ${tomlStr(st.execPath)}`,
+          `args = [${[st.bridgePath, '--config', st.configPath].map(tomlStr).join(', ')}]`,
+          'env = { ELECTRON_RUN_AS_NODE = "1" }',
+          'tool_timeout_sec = 180'
+        ].join('\n')
+      },
+      'antigravity': {
+        howto: 'Antigravity ▸ agent panel ▸ MCP Servers ▸ Manage MCP Servers ▸ View raw config: paste this inside "mcpServers" and save.',
+        text: (st) => inner({ adflow: stdioEntry(st, { timeoutSeconds: 180 }) })
+      },
+      'other': {
+        howto: 'Any MCP app. Apps that start a local program (most desktop and IDE agents): use the "stdio" entry in their "mcpServers" settings. Apps that connect to a URL: use "http" while Adflow is running — the port can change if it is busy.',
+        text: (st) => JSON.stringify({
+          stdio: stdioEntry(st),
+          http: { url: st.url || `http://127.0.0.1:<port>/mcp (turn access on to see it)`, headers: { Authorization: `Bearer ${st.token}` } }
+        }, null, 2)
+      }
+    };
+    let lastStatus = null;
+    const showClient = () => {
+      const st = lastStatus;
+      if (!st) return;
+      const key = CLIENTS[q('#mcp-client').value] ? q('#mcp-client').value : 'claude-desktop';
+      q('#mcp-howto').textContent = CLIENTS[key].howto;
+      q('#mcp-snippet').value = CLIENTS[key].text(st);
+    };
+    const paint = (st) => {
+      if (!st) return;
+      lastStatus = st;
+      q('#mcp-enabled').checked = !!st.enabled;
+      q('#mcp-images').checked = !!st.allowImages;
+      q('#mcp-status').innerHTML = st.running
+        ? `<span style="color:#10b981;">●</span> On, ${st.toolCount} tools, listening on this computer only (127.0.0.1:${st.port}).`
+        : `<span style="color:var(--text-muted);">●</span> Off. Agents that try to connect are told to ask you to turn it on.`;
+      q('#mcp-config-path').textContent = st.configPath;
+      showClient();
+    };
+    const savedClient = localStorage.getItem('adflow-mcp-client');
+    if (savedClient && CLIENTS[savedClient]) q('#mcp-client').value = savedClient;
+    q('#mcp-client').addEventListener('change', () => { localStorage.setItem('adflow-mcp-client', q('#mcp-client').value); showClient(); });
+    q('#mcp-copy').addEventListener('click', async () => {
+      const label = q('#mcp-client').selectedOptions[0].textContent;
+      try { await navigator.clipboard.writeText(q('#mcp-snippet').value); showCanvasNotification(`Settings for ${label} copied.`, { type: 'success' }); }
+      catch (e) { q('#mcp-snippet').select(); showCanvasNotification('Select the text and copy it (Ctrl+C).', { type: 'info' }); }
+    });
+    mcpApi.status().then(paint).catch(() => { q('#mcp-status').textContent = 'Could not read the AI agent settings.'; });
+    q('#mcp-enabled').addEventListener('change', async (e) => paint(await mcpApi.setEnabled(e.target.checked)));
+    q('#mcp-images').addEventListener('change', async (e) => paint(await mcpApi.setAllowImages(e.target.checked)));
+    q('#mcp-new-key').addEventListener('click', async () => {
+      paint(await mcpApi.newToken());
+      showCanvasNotification('New key made. Apps connected over HTTP need the new key; apps that start Adflow\u2019s bridge pick it up by themselves.', { type: 'info' });
+    });
+  }
 
   // Tab switching logic for vertical layout
   const tabBtns = bg.querySelectorAll('.settings-tab-btn-vertical');

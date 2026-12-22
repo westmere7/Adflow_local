@@ -197,14 +197,7 @@ document.getElementById('btn-add-brand')?.addEventListener('click', (e) => {
     popup.style.width = '200px';
     popup.style.boxShadow = '0 8px 24px var(--shadow-medium)';
     
-    const items = [
-      { label: 'CRICOS', action: () => addBrandElement('cricos') },
-      { label: 'RFWN text', action: () => addBrandElement('rfwn') },
-      { label: 'RMIT Logo (white)', action: () => addBrandElement('logo_white') },
-      { label: 'RMIT Logo (Full color)', action: () => addBrandElement('logo_full') },
-      { label: 'RMIT Logo (Red Pixel)', action: () => addBrandElement('logo_red') },
-      { label: 'Pixel Shape', action: () => addBrandElement('pixel') }
-    ];
+    const items = BRAND_ELEMENT_CATALOGUE.map(b => ({ label: b.label, action: () => addBrandElement(b.id) }));
     
     items.forEach(item => {
       const btn = document.createElement('div');
@@ -249,7 +242,7 @@ document.getElementById('btn-add-brandset')?.addEventListener('click', (e) => {
     popup.style.boxShadow = '0 8px 24px var(--shadow-medium)';
     
     const items = [
-      { label: 'Logo + RFWN + CRICOS', action: () => addBrandSet('logo_rfwn_cricos') }
+      ...BRAND_SET_CATALOGUE.map(b => ({ label: b.label, action: () => addBrandSet(b.id) }))
     ];
     
     items.forEach(item => {
@@ -279,6 +272,20 @@ document.getElementById('btn-add-brandset')?.addEventListener('click', (e) => {
   popup.style.left = rect.left + 'px';
   popup.style.top = (rect.bottom + 4) + 'px';
 });
+
+// The brand elements and sets on offer — one list, read by the Brand Elements /
+// Brand Sets menus AND the MCP (adflow_list_presets), so a new entry appears in both.
+const BRAND_ELEMENT_CATALOGUE = Object.freeze([
+  { id: 'cricos', label: 'CRICOS' },
+  { id: 'rfwn', label: 'RFWN text' },
+  { id: 'logo_white', label: 'RMIT Logo (white)' },
+  { id: 'logo_full', label: 'RMIT Logo (Full color)' },
+  { id: 'logo_red', label: 'RMIT Logo (Red Pixel)' },
+  { id: 'pixel', label: 'Pixel Shape' }
+]);
+const BRAND_SET_CATALOGUE = Object.freeze([
+  { id: 'logo_rfwn_cricos', label: 'Logo + RFWN + CRICOS' }
+]);
 
 function addBrandElement(type) {
   const c = getActiveCanvas(); if (!c) return;

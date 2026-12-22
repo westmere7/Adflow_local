@@ -1,3 +1,7 @@
+// Fonts offered for text and buttons — one list, read by the props panel AND the
+// MCP (adflow_list_presets), so a new font appears in both.
+const ADFLOW_FONT_OPTIONS = Object.freeze(['Arial', 'Helvetica Neue LT Pro', 'Museo', 'Times New Roman', 'Verdana', 'Tahoma']);
+
 // ============================================================================
 // Properties panel
 // ============================================================================
@@ -2714,7 +2718,7 @@ function renderProps() {
     </div>
   </div>`);
 
-  const FONT_OPTIONS = ['Arial', 'Helvetica Neue LT Pro', 'Museo', 'Times New Roman', 'Verdana', 'Tahoma'];
+  const FONT_OPTIONS = ADFLOW_FONT_OPTIONS;
   const fontWeights = {
     'Museo': ['300', '500', '700'],
     'Helvetica Neue LT Pro': ['300', '400', '500']

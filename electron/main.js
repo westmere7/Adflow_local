@@ -17,6 +17,7 @@
 const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require('electron');
 const path = require('path');
 const { startStaticServer, PREFERRED_PORT } = require('./static-server');
+const { createMcpController } = require('./mcp-server');
 
 // Packaged with asar disabled (see package.json), so the app files sit on disk
 // exactly as they do in the repository and this resolves the same either way.
@@ -25,6 +26,14 @@ const APP_ROOT = path.join(__dirname, '..');
 let origin = null;          // http://127.0.0.1:<port>
 let serverHandle = null;
 let usedFallbackPort = false;
+let mcp = null;             // AI agents (electron/mcp-server.js)
+
+// ADFLOW_USER_DATA=<folder> runs Adflow on its own data folder (autosave,
+// settings, mcp.json) instead of the normal one — for tests and unattended
+// runs, so they never touch a user's real workspace. Unset: no effect.
+if (process.env.ADFLOW_USER_DATA) {
+  app.setPath('userData', path.resolve(process.env.ADFLOW_USER_DATA));
+}
 
 // One instance only. Two would race for the same port, and the second would
 // either fail to bind or land on a different origin with an empty workspace.
@@ -201,6 +210,12 @@ async function main() {
   await app.whenReady();
   revealDownloadsWhenDone();
   registerExportFolderIpc({ ipcMain, dialog, shell, BrowserWindow, getOrigin: () => origin });
+  // AI agents (MCP): off until the user turns it on in Settings ▸ AI Agents.
+  mcp = createMcpController({
+    app, ipcMain,
+    getWindow: () => BrowserWindow.getAllWindows().find(w => !w.isDestroyed()) || null,
+    getOrigin: () => origin
+  });
 
   try {
     const started = await startStaticServer(APP_ROOT);
@@ -218,6 +233,7 @@ async function main() {
 
   buildMenu();
   const win = createWindow(origin);
+  mcp.init().catch(err => console.error('[mcp]', err));
 
   // Falling back to another port means a different origin, and browser storage
   // is per-origin — so the workspace would look empty even though nothing was
@@ -255,6 +271,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  if (mcp) mcp.stop().catch(() => {});
   if (serverHandle) {
     try { serverHandle.close(); } catch (e) { /* shutting down anyway */ }
   }

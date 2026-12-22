@@ -466,6 +466,46 @@ const DOCS_SECTIONS = [
     ]
   },
   {
+    id: 'ai-agents', title: 'AI Agents (MCP)',
+    subs: [
+      { id: 'ai-agents-intro', title: 'What it is', body: `
+        <p>AI agents that support the <b>Model Context Protocol (MCP)</b>, the open standard for connecting AI apps to tools, can use Adflow on this computer through a set of tools. Ready-made settings are offered for <b>Claude</b> (Desktop and Code), <b>Codex</b> and <b>Antigravity</b>; any other MCP app (Cursor, Gemini CLI, VS Code and more) connects with the generic settings. Today they can <b>read</b> a project (tabs, sizes, frames, layers, data versions), <b>see</b> the ads (each size rendered exactly as the PNG export draws it, all sizes on one sheet, or the Adflow window), <b>check</b> them with Validation and Audit, read this manual, and switch tabs. Editing and exporting through AI agents come in later versions.</p>
+        <p>Everything an agent does goes through Adflow itself and shows on screen. While an agent is working, a small <b>AI agent</b> pill at the bottom left says what it is doing; its <b>Stop</b> button turns agent access off at once. While access is on, Adflow keeps working at full speed even when its window is behind other apps or minimized, so pictures stay quick (about a fifth of a second per size); turning access off restores the normal background behaviour.</p>
+        <p>It needs the <b>desktop app</b> (Windows or Mac). A web page cannot host the connection, so the browser version shows the settings as unavailable.</p>
+      `},
+      { id: 'ai-agents-setup', title: 'Turning it on and connecting', body: `
+        <p><b>Settings ▸ AI Agents ▸ Allow AI agents to use Adflow</b> turns the connection on (it is off until you do). It applies right away and is remembered on this computer. Under <b>Connect</b>, pick your AI app and press <b>Copy</b>; the panel says where the settings go:</p>
+        <ul>
+          <li><b>Claude Desktop</b>: Settings ▸ Developer ▸ Edit Config; paste inside <code>"mcpServers"</code> and restart Claude Desktop.</li>
+          <li><b>Claude Code</b>: run the copied <code>claude mcp add adflow …</code> command in a terminal.</li>
+          <li><b>Codex</b> (CLI and IDE extension): add the copied <code>[mcp_servers.adflow]</code> block to <code>~/.codex/config.toml</code> and start a new session.</li>
+          <li><b>Antigravity</b>: agent panel ▸ MCP Servers ▸ Manage MCP Servers ▸ View raw config; paste inside <code>"mcpServers"</code>.</li>
+          <li><b>Other MCP app</b>: the <code>stdio</code> entry for apps that start a local program (most desktop and IDE agents), or the <code>http</code> address and <code>Authorization: Bearer</code> header for apps that connect to a URL.</li>
+        </ul>
+        <p>Apps that start a local program connect through a small bridge that runs with Adflow's own program, so nothing else needs installing, and they keep working after Adflow restarts or the key is renewed. If Adflow is closed or access is off, they still list the tools, and every tool tells the agent to ask you to turn access on.</p>
+      `},
+      { id: 'ai-agents-tools', title: 'The tools', body: `
+        <ul>
+          <li><b>adflow_project_info</b>: the project overview, with the IDs the other tools use.</li>
+          <li><b>adflow_list_layers</b> / <b>adflow_get_layer</b>: layers of a canvas or every canvas, or every property of one layer. Works on any tab without switching.</li>
+          <li><b>adflow_render</b>: one size as a picture, at any frame and data version, exactly as the PNG export draws it (the end of the frame).</li>
+          <li><b>adflow_contact_sheet</b>: every size of the tab on one labelled picture.</li>
+          <li><b>adflow_validate</b>: Validation and Audit per size: weight against the limit, compliance errors, accessibility and brand warnings.</li>
+          <li><b>adflow_list_presets</b>: layer types, animation and FX presets, standard sizes, fonts, brand elements and sets.</li>
+          <li><b>adflow_read_manual</b>: this manual, as text.</li>
+          <li><b>adflow_switch_tab</b>: brings another tab on screen, as clicking it does.</li>
+          <li><b>adflow_render_editor</b>: a screenshot of the Adflow window.</li>
+        </ul>
+        <p>Tools address tabs, sizes, layers and frames by ID, never by what is selected on screen. A wrong argument comes back as a message that names the fix (for example the valid frame numbers), so the agent can correct itself.</p>
+      `},
+      { id: 'ai-agents-safety', title: 'Safety and privacy', body: `
+        <p>Only apps on this computer can connect: the connection listens on 127.0.0.1, needs a per-computer key, and refuses anything sent from a web page. <b>New key</b> replaces the key; apps connected over HTTP must then be set up again (the Claude Desktop and Claude Code entries pick it up by themselves).</p>
+        <p><b>Allow pictures of ads</b> (on by default) lets agents see rendered ads and the Adflow window. Pictures of unreleased work are sent to the AI provider, as anything you paste into a chat would be; turn it off and the picture tools refuse, while the others keep working.</p>
+        <p>Agent access is stored per computer (in <code>mcp.json</code> in Adflow's own data folder), never in .flow projects or settings files.</p>
+      `}
+    ]
+  },
+  {
     id: 'export', title: 'Export & Validation',
     subs: [
       { id: 'export-intro', title: 'Introduction', body: `
@@ -908,6 +948,14 @@ function renderDocsPanel(bg, activeSecId, activeSubId) {
 document.getElementById('menu-help-documentation').addEventListener('click', openDocumentation);
 
 const CHANGELOG_DATA = [
+  {
+    version: 'v0.68.0',
+    date: 'December 2026 — Engine v3.0',
+    items: [
+      "AI Agents (MCP), first release: in the desktop app, Settings ▸ AI Agents lets AI agents that support the Model Context Protocol — Claude, Codex, Antigravity, Cursor, Gemini CLI and others — use Adflow on this computer. Agents can read a project (tabs, sizes, frames, layers, data versions), see the ads — one size at any frame and data version, exactly as the PNG export draws it, or every size on one labelled sheet, or the Adflow window — run Validation and Audit, read the manual and switch tabs. It is off until you turn it on; only apps on this computer can connect, with a per-computer key, and web pages are refused. Under Connect, pick Claude Desktop, Claude Code, Codex, Antigravity or Other MCP app and press Copy for ready-made settings (apps that start a local program use a bridge that runs with Adflow's own program, so nothing else needs installing). An AI agent pill shows while an agent works, with a Stop button; Allow pictures of ads controls whether rendered ads leave the computer. Pictures are exactly Adflow's own PNG export, byte for byte, and stay fast while Adflow's window is in the background. Editing and export through agents come next.",
+      "The Brand Elements / Brand Sets menus and the font list now come from one shared list each, so anything added there reaches AI agents too."
+    ]
+  },
   {
     version: 'v0.67.0',
     date: 'December 2026 — Engine v3.0',
