@@ -82,10 +82,25 @@
   }
 
   // ---- adflow_project_open -----------------------------------------------------------
-  async function projectOpen({ confirm }, ctx) {
+  async function projectOpen({ confirm, recent }, ctx) {
+    if (recent !== undefined) {
+      if (ctx && ctx.file) throw new ApiError('Give either path or recent, not both.');
+      const recents = (await _idbGet('recents')) || [];
+      const item = recents[recent];
+      if (!item) throw new ApiError(`There is no recent project ${recent}. ${recents.length ? 'Recent: ' + recents.map((r, i) => `${i} ${r.name}`).join(', ') : 'The recent list is empty'}.`);
+      const discarded = await unsavedGuard(confirm, 'opening a recent project');
+      K.settleUserEdits();
+      // Open Recent's own steps.
+      await K.quietUi(async () => {
+        await loadProjectFromState(item.stateSnapshot);
+        if (item.fileHandle && /\.flow$/i.test(item.fileHandle.name || '')) await markProjectClean(item.fileHandle);
+      });
+      render();
+      return { text: `Opened the recent project "${item.name}" (saved ${item.timestamp}): ${state.canvases.length} canvases, ${state.frames.length} frames.${discarded ? ' The previous project\'s unsaved changes were discarded.' : ''}`, structured: { projectName: state.projectName, recent } };
+    }
     const discarded = await unsavedGuard(confirm, 'opening a file');
     const f = await K.takeFile(ctx);
-    if (!f) throw new ApiError('No file was given.');
+    if (!f) throw new ApiError('Give path (a .flow file in a shared folder) or recent (an Open Recent entry).');
     K.settleUserEdits();
     const { messages } = await K.quietUi(async () => {
       try { await loadProjectFromBlob(f.bytes); }
@@ -104,6 +119,13 @@
   // ---- adflow_project_save -----------------------------------------------------------
   async function projectSave({ path, overwrite, as = 'project', confirm }) {
     K.settleUserEdits();
+    if (as === 'browser') {
+      if (path !== undefined || overwrite !== undefined || confirm !== undefined) throw new ApiError('Save to browser keeps the project in Adflow itself: leave out path, overwrite and confirm.');
+      // File ▸ Save to browser's own steps.
+      if (typeof _autosaveTimer !== 'undefined' && _autosaveTimer) { clearTimeout(_autosaveTimer); _autosaveTimer = null; }
+      await writeAutosave();
+      return { text: `Saved "${state.projectName}" to the browser (Adflow's own copy; not a file).`, structured: { projectName: state.projectName } };
+    }
     if (as === 'base-project') {
       if (path !== undefined || overwrite !== undefined) throw new ApiError('A base project is kept inside Adflow, not in a file: leave out path and overwrite.');
       if (confirm !== true) throw new ApiError('Nothing was changed. Making this the base project replaces the one New Project starts from now; that needs confirm:true — ask the user first.');
@@ -168,6 +190,15 @@
   }
 
   async function exportTool(a) {
+    // Another tab (the Export dialog's Tab picker): bring it on screen for the
+    // export, and put the tab the user was on back afterwards.
+    if (a.tabId !== undefined && a.tabId !== K.onScreenTabId()) {
+      if (!K.tabsOn() || !state.tabs.some(t => t.id === a.tabId)) throw new ApiError(`No tab "${a.tabId}".${K.tabsOn() ? ' Tabs: ' + state.tabs.map(t => `${t.id} (${t.name})`).join(', ') + '.' : ' This project has one tab.'}`);
+      const back = state.activeTabId;
+      switchProjectTab(a.tabId);
+      try { return await exportTool({ ...a, tabId: undefined }); }
+      finally { if (state.tabs.some(t => t.id === back)) switchProjectTab(back); }
+    }
     const { format } = a;
     const canvases = a.canvasIds ? [...new Set(a.canvasIds)].map(id => K.onScreenCanvas(id)) : state.canvases.slice();
     if (!canvases.length) throw new ApiError('The tab on screen has no canvases.');

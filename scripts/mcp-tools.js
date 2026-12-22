@@ -196,7 +196,7 @@
     {
       name: 'adflow_read_manual',
       title: 'Read the manual',
-      description: 'Adflow\'s built-in manual as plain text. Without arguments: the table of contents (section ids). With a section or topic id: that text. Read it to learn how a feature works before using it.',
+      description: 'Adflow\'s built-in manual as plain text. Without arguments: the table of contents (section ids). With a section or topic id: that text. id "changelog": what changed in the latest versions. Read it to learn how a feature works before using it.',
       annotations: RO,
       inputSchema: {
         type: 'object',
@@ -406,14 +406,14 @@
     {
       name: 'adflow_move_fx',
       title: 'Move FX',
-      description: 'Sets the Move FX (a path animation) on layers. single: one move between an offset (fromX, fromY) and the layer\'s position. multi: up to 5 steps, each with its own waypoint (offset from the layer position), transition and stay times, easing and look (scale, rotation, opacity). towards:true moves from the offset/waypoints INTO the layout position; false moves away from it. Turning Move off: use adflow_animate with fx.enabled:false. One undo step.',
+      description: 'Sets the Move FX (a path animation) on layers. single: one move between an offset (fromX, fromY) and the layer\'s position. multi: up to 5 steps, each with its own waypoint (offset from the layer position), transition and stay times, easing and look (scale, rotation, opacity). towards is the panel\'s "Towards target": true starts at the layout position and travels OUT to the offset/waypoints (it ends there); false travels from the offset/waypoints and LANDS on the layout position — use false for a move that settles into the layout. Turning Move off: use adflow_animate with fx.enabled:false. One undo step.',
       annotations: EDIT,
       inputSchema: {
         type: 'object',
         properties: {
           layerIds: IDS('The layers.'),
           mode: { type: 'string', enum: ['single', 'multi'] },
-          towards: bool(), delay: num(0, 600), ease: bool('single: ease in and out.'), once: bool('Run once (otherwise loops).'),
+          towards: bool('As the panel\'s "Towards target": true ends AT the offset/waypoints; false lands on the layout position.'), delay: num(0, 600), ease: bool('single: ease in and out.'), once: bool('Run once (otherwise loops).'),
           duration: num(0.1, 600, 'single: seconds. multi: rescales the steps to this total.'),
           fromX: num(-10000, 10000), fromY: num(-10000, 10000), rotate: num(-3600, 3600), zoom: num(1, 1000, 'single: percent at the end.'), fade: bool(),
           ghost: bool('Show the path\'s ghost in the editor (editor only; not in the ad).'),
@@ -475,13 +475,14 @@
     {
       name: 'adflow_canvas',
       title: 'Canvases',
-      description: 'Adds, removes, duplicates, resizes, renames or reorders canvases (ad sizes) of the tab on screen, or sets "Use entire canvas as click area". add-guide / clear-guides: the editor\'s ruler guides. add: a new size, empty (or content:"starter" for Adflow\'s starter layers), placed on the board. duplicate: a full copy with new layer ids (the copy\'s layers stay in their link groups). resize changes the size only — layers do not move (use adflow_auto_resize to re-lay them out). remove needs confirm:true when the canvas has layers; the last canvas cannot be removed. One undo step.',
+      description: 'Adds, removes, duplicates, resizes, renames or reorders canvases (ad sizes) of the tab on screen, or sets "Use entire canvas as click area". add-guide / clear-guides: the editor\'s ruler guides. move: where the canvas sits on the board (as dragging it). add: a new size, empty (or content:"starter" for Adflow\'s starter layers), placed on the board. duplicate: a full copy with new layer ids (the copy\'s layers stay in their link groups). resize changes the size only — layers do not move (use adflow_auto_resize to re-lay them out). remove needs confirm:true when the canvas has layers; the last canvas cannot be removed. One undo step.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-      actionArgs: { add: ['width', 'height', 'name', 'content'], remove: ['canvasId', 'confirm'], duplicate: ['canvasId', 'name'], resize: ['canvasId', 'width', 'height'], rename: ['canvasId', 'name'], reorder: ['canvasId', 'index'], 'click-area': ['canvasId', 'fullClickArea'], 'add-guide': ['orientation', 'position', 'canvasId'], 'clear-guides': [] },
+      actionArgs: { add: ['width', 'height', 'name', 'content'], remove: ['canvasId', 'confirm'], duplicate: ['canvasId', 'name'], resize: ['canvasId', 'width', 'height'], rename: ['canvasId', 'name'], reorder: ['canvasId', 'index'], 'click-area': ['canvasId', 'fullClickArea'], 'add-guide': ['orientation', 'position', 'canvasId'], 'clear-guides': [], move: ['canvasId', 'x', 'y'] },
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['add', 'remove', 'duplicate', 'resize', 'rename', 'reorder', 'click-area', 'add-guide', 'clear-guides'] },
+          action: { type: 'string', enum: ['add', 'remove', 'duplicate', 'resize', 'rename', 'reorder', 'click-area', 'add-guide', 'clear-guides', 'move'] },
+          x: num(0, 3000, 'move: the canvas\'s left edge on the board.'), y: num(0, 3000, 'move: its top edge on the board.'),
           orientation: { type: 'string', enum: ['horizontal', 'vertical'], description: 'add-guide.' },
           position: num(-10000, 10000, 'add-guide: board position in pixels (canvasId given: relative to that canvas\'s top-left).'),
           canvasId: { ...ID, description: 'The canvas (all actions but add).' },
@@ -591,6 +592,15 @@
               adSizeLimit: { type: 'integer', minimum: 50, maximum: 1000, description: 'KB.' },
               showSafezones: bool(), outlineMode: bool(), previewCurrentOnly: bool(),
               savedPalette: { type: 'array', items: { type: 'string', maxLength: 40 }, maxItems: 200, description: 'The colour picker\'s saved swatches (hex).' },
+              savedGradients: {
+                type: 'array', maxItems: 16, description: 'The colour picker\'s saved gradients.',
+                items: { type: 'object', properties: { angle: num(0, 360), stops: { type: 'array', minItems: 2, maxItems: 10, items: { type: 'object', properties: { color: str(20), opacity: num(0, 100), pos: num(0, 100), mid: num(0, 1) }, required: ['color', 'pos'], additionalProperties: false } } }, required: ['angle', 'stops'], additionalProperties: false }
+              },
+              hoverPreview: bool('Hover preview: pointing at Full preview plays the canvases in place.'),
+              timelineGrid: { type: 'number', enum: [0.1, 0.2, 0.3, 0.4, 0.5], description: 'Timeline snap step, seconds (existing timings are not re-snapped).' },
+              timelineShowAll: bool('Timeline lists every layer, not only animated ones.'),
+              startupMode: str(200, 'What Adflow opens with when there is no autosave: fresh, default-project (the base project) or a startup template file name.'),
+              exportAdServer: { type: 'string', enum: ['standard', 'adobe'], description: 'The Export dialog\'s ad server.' },
               autoResize: {
                 type: 'object', description: 'Auto-Resize settings (saved with the project): which role rules run, and how it behaves.',
                 properties: {
@@ -615,6 +625,7 @@
             },
             additionalProperties: false
           },
+          clearRecentProjects: bool('File ▸ Clear Recent: trim the Open Recent list to its newest entry.'),
           project: {
             type: 'object',
             properties: {
@@ -630,13 +641,13 @@
     {
       name: 'adflow_link',
       title: 'Link groups',
-      description: 'Links layers across canvases so they stay in step (a link group). create: one group from layerIds (one per layer kind). add / remove: layers to or from a group. delete-group: unlinks every member (the layers stay). push: copies one layer\'s settings to the rest of its group (positions never sync). sync: which properties the group keeps in step. auto: Auto-Link — links layers with the same name and kind across all canvases. live: Live-Link on/off for groupId (on also pushes from the first member). delete-group-layers: deletes the group AND all its layers (confirm:true). keep-only: keeps layerIds and deletes the other members of their groups (confirm:true). distribute: copies layerIds (one canvas) to the other canvases, scaled to fit, replacing their matching layers — needs confirm:true when something is replaced; link:true links the copies. One undo step.',
+      description: 'Links layers across canvases so they stay in step (a link group). create: one group from layerIds (one per layer kind). add / remove: layers to or from a group. delete-group: unlinks every member (the layers stay). push: copies one layer\'s settings to the rest of its group (positions never sync). sync: which properties the group keeps in step. list: every link group (or groupId) with its kind, members, Live-Link and which properties it syncs (including those a data slot forces). auto: Auto-Link — links layers with the same name and kind across all canvases. live: Live-Link on/off for groupId (on also pushes from the first member). delete-group-layers: deletes the group AND all its layers (confirm:true). keep-only: keeps layerIds and deletes the other members of their groups (confirm:true). distribute: copies layerIds (one canvas) to the other canvases, scaled to fit, replacing their matching layers — needs confirm:true when something is replaced; link:true links the copies. One undo step.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-      actionArgs: { create: ['layerIds', 'name'], add: ['groupId', 'layerIds'], remove: ['layerIds'], 'delete-group': ['groupId'], push: ['layerId'], sync: ['groupId', 'syncProperties'], auto: [], distribute: ['layerIds', 'canvasIds', 'link', 'confirm'], live: ['groupId', 'live'], 'delete-group-layers': ['groupId', 'confirm'], 'keep-only': ['layerIds', 'confirm'], rename: ['groupId', 'name'] },
+      actionArgs: { list: ['groupId'], create: ['layerIds', 'name'], add: ['groupId', 'layerIds'], remove: ['layerIds'], 'delete-group': ['groupId'], push: ['layerId'], sync: ['groupId', 'syncProperties'], auto: [], distribute: ['layerIds', 'canvasIds', 'link', 'confirm'], live: ['groupId', 'live'], 'delete-group-layers': ['groupId', 'confirm'], 'keep-only': ['layerIds', 'confirm'], rename: ['groupId', 'name'] },
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['create', 'add', 'remove', 'delete-group', 'push', 'sync', 'auto', 'distribute', 'live', 'delete-group-layers', 'keep-only', 'rename'] },
+          action: { type: 'string', enum: ['list', 'create', 'add', 'remove', 'delete-group', 'push', 'sync', 'auto', 'distribute', 'live', 'delete-group-layers', 'keep-only', 'rename'] },
           live: bool('live: Live-Link on (every edit reaches the whole group at once) or off.'),
           layerIds: IDS('The layers.'),
           layerId: { ...ID, description: 'push: the layer whose settings are copied.' },
@@ -718,7 +729,7 @@
           newName: str(200, 'rename-column.'),
           layerId: { ...ID, description: 'bind / unbind.' },
           field: { type: 'string', enum: ['text', 'color', 'bg', 'image'], description: 'bind / unbind: text and color (text, button), color (shapes), image (image layers).' },
-          row: { type: 'integer', minimum: -1, description: 'version: the row to show; -1 = the template. move-row: the row to move.' }
+          row: { type: 'integer', minimum: -1, description: 'version: the row to show, counted from 0 (Adflow\'s version list counts from 1, so its version 16 is row 15); -1 = the template. move-row: the row to move.' }
         },
         required: ['action'],
         additionalProperties: false
@@ -749,7 +760,7 @@
     {
       name: 'adflow_project_open',
       title: 'Open project',
-      description: 'Opens a .flow project file from a folder the user shared with agents (Settings ▸ AI Agents ▸ Folders); it replaces the project on screen. When the open project has changes that are in no file, it needs confirm:true — ask the user first.',
+      description: 'Opens a project, replacing the one on screen: a .flow file from a folder the user shared with agents (Settings ▸ AI Agents ▸ Folders), or an entry of File ▸ Open Recent (recent: its number, 0 = newest, as adflow_project_info lists them). When the open project has changes that are in no file, it needs confirm:true — ask the user first.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       readsFile: { arg: 'path', exts: ['.flow'] },
       timeoutMs: 300000,
@@ -757,9 +768,9 @@
         type: 'object',
         properties: {
           path: str(2000, 'The .flow file: a path inside a shared folder, or relative to the first shared folder.'),
+          recent: { type: 'integer', minimum: 0, maximum: 50, description: 'An Open Recent entry instead of a file (0 = newest).' },
           confirm: bool('Needed when the open project has unsaved changes.')
         },
-        required: ['path'],
         additionalProperties: false
       }
     },
@@ -774,7 +785,7 @@
         properties: {
           path: str(2000, 'Where to save: a .flow path inside a shared folder (or relative to the first one). Default: <project name>.flow in the first shared folder.'),
           overwrite: bool('Replace an existing file.'),
-          as: { type: 'string', enum: ['project', 'template', 'base-project'], description: 'project (default); template: a .template.flow (no undo history; does not change the project\'s saved state); base-project: makes this the base project New Project starts from (in Adflow, no file; replaces the current one — confirm:true).' },
+          as: { type: 'string', enum: ['project', 'template', 'base-project', 'browser'], description: 'browser: Save to browser (Adflow\'s own copy, no file; as File ▸ Save to browser). project (default); template: a .template.flow (no undo history; does not change the project\'s saved state); base-project: makes this the base project New Project starts from (in Adflow, no file; replaces the current one — confirm:true).' },
           confirm: bool('Needed for as:"base-project".')
         },
         additionalProperties: false
@@ -800,6 +811,7 @@
           bitrateMbps: num(0.5, 16, 'video (default 5).'),
           colors: { type: 'integer', enum: [32, 64, 128, 256], description: 'gif (default 256).' },
           compression: { type: 'string', enum: ['none', 'light', 'medium', 'strong'], description: 'gif (default none).' },
+          tabId: { ...ID, description: 'Export another tab (as the Export dialog\'s Tab picker); it comes on screen for the export and the tab you were on comes back after.' },
           adServer: { type: 'string', enum: ['standard', 'adobe'], description: 'zip / portal: the ad server the HTML5 is built for (default: the one set in Adflow\'s Export dialog; this call does not change it).' },
           overwrite: bool('Replace existing files.')
         },
@@ -810,18 +822,43 @@
     {
       name: 'adflow_assets',
       title: 'Asset library',
-      description: 'The project\'s Assets panel: saved layers and groups to reuse. list: every asset (id, name, kind, folder). save: saves layerIds (one canvas; a grouped layer brings its group) as a new asset, with its data-slot bindings. place: puts a copy of an asset on canvases (centred, on the frame on screen or frameId). rename / delete (the RMIT stock assets cannot be deleted). Saving and deleting assets are not undo steps (as in the panel); placing is.',
+      description: 'The project\'s Assets panel: saved layers and groups to reuse, in folders. list: every asset (id, name, kind, folder) and folder. folder-create / folder-rename / folder-delete (its assets move out, or are deleted too with deleteContents:true) / move (an asset into a folder, or out with folderId omitted). save: saves layerIds (one canvas; a grouped layer brings its group) as a new asset, with its data-slot bindings. place: puts a copy of an asset on canvases (centred, on the frame on screen or frameId). rename / delete (the RMIT stock assets cannot be deleted). Saving and deleting assets are not undo steps (as in the panel); placing is.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-      actionArgs: { list: [], save: ['layerIds', 'name'], place: ['assetId', 'canvasIds', 'frameId'], rename: ['assetId', 'name'], delete: ['assetId'] },
+      actionArgs: { list: [], save: ['layerIds', 'name', 'folderId'], place: ['assetId', 'canvasIds', 'frameId'], rename: ['assetId', 'name'], delete: ['assetId'], 'folder-create': ['name'], 'folder-rename': ['folderId', 'name'], 'folder-delete': ['folderId', 'deleteContents'], move: ['assetId', 'folderId'] },
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['list', 'save', 'place', 'rename', 'delete'] },
+          action: { type: 'string', enum: ['list', 'save', 'place', 'rename', 'delete', 'folder-create', 'folder-rename', 'folder-delete', 'move'] },
+          folderId: { ...ID, description: 'folder-rename / folder-delete / move / save: the folder.' },
+          deleteContents: bool('folder-delete: also delete the assets in it.'),
           layerIds: IDS('save: the layers.'),
           assetId: { ...ID, description: 'place / rename / delete.' },
           canvasIds: IDS('place: the canvases (default: the canvas selected on screen).', 50),
           frameId: { type: 'integer', minimum: 1, description: 'place: frame for the copies (default: the frame on screen).' },
-          name: str(120, 'save / rename: the asset name.')
+          name: str(120, 'save / rename / folder-create / folder-rename: the name.')
+        },
+        required: ['action'],
+        additionalProperties: false
+      }
+    },
+    {
+      name: 'adflow_view',
+      title: 'Show a frame, canvas or layers',
+      description: 'Changes what is on screen, as clicking around the editor does — not an edit, not an undo step. frame: show that frame (as the frame picker). canvas: select a canvas and zoom to it (as clicking it in the Canvases list). layers: select layers so the user can see which ones you mean (as clicking them in the Layers panel). fit: show every canvas. zoom: zoom to a percentage (on a canvas, or the middle of the board). preview: Full preview on or off. play: play the frame on screen in the editor (the timeline\'s Play) or stop. timeline: open or close the timeline panel. isolate: isolation mode on a layer\'s element group (as double-clicking a group), or off.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      actionArgs: { frame: ['frameId'], canvas: ['canvasId', 'zoom'], layers: ['layerIds'], fit: [], zoom: ['percent', 'canvasId'], preview: ['on'], play: ['on'], timeline: ['open'], isolate: ['layerId', 'on'] },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['frame', 'canvas', 'layers', 'fit', 'zoom', 'preview', 'play', 'timeline', 'isolate'] },
+          percent: num(5, 800, 'zoom: the zoom level, percent (100 = actual size).'),
+          on: bool('preview / play / isolate: on (true) or off (false).'),
+          open: bool('timeline: open (true) or closed (false).'),
+          layerId: { ...ID, description: 'isolate: a layer of the element group to isolate.' },
+          frameId: { type: 'integer', minimum: 1, description: 'frame: the frame to show.' },
+          canvasId: { ...ID, description: 'canvas: the canvas to select.' },
+          zoom: bool('canvas: also zoom to it (default true).'),
+          layerIds: IDS('layers: the layers to select (all on one canvas).')
         },
         required: ['action'],
         additionalProperties: false
@@ -868,12 +905,40 @@
     }
   ];
 
-  const MCP_SERVER_INSTRUCTIONS =
-    'Adflow builds HTML5 display ads in several sizes at once (each size is a "canvas"; a project can hold several tabs, each a separate ad set). ' +
-    'Start with adflow_project_info, look at the ads with adflow_contact_sheet or adflow_render, and check them with adflow_validate. ' +
-    'Read adflow_read_manual for how features work. Every tool takes IDs from earlier results; nothing depends on what is selected on screen. ' +
-    'Editing tools (adflow_set_background, …) change the project the user has open: each is one undo step (Ctrl+Z in Adflow), so check the result with a render. ' +
-    'Positions and sizes are in ad pixels.';
+  // The primer every agent receives when it connects (MCP "instructions"). It is
+  // the agent's only orientation besides the tool descriptions and the manual, so
+  // it carries the workflow, the rules that are easy to get wrong, and RMIT's
+  // brand rules (the app's own validation values plus the user's house style).
+  // KEEP IN STEP WITH THE APP: change it when a rule or workflow changes.
+  const MCP_SERVER_INSTRUCTIONS = [
+    'Adflow builds RMIT University HTML5 display ads in several sizes at once. A project has tabs (separate ad sets); a tab has canvases (one per ad size), frames (shared by every canvas, shown one after another, each with a transition) and layers. A layer is on one frame, or on every frame (Always Top / Always Bottom: logo, tagline, CRICOS). Linked layers (link groups) stay in step across sizes. Data versions are rows of a data sheet that change the copy and pictures of bound layers (data slots).',
+    '',
+    'HOW TO WORK',
+    '1. Look first: adflow_project_info, then adflow_contact_sheet (per frame) or adflow_render. adflow_read_manual explains any feature.',
+    '2. Edit with IDs from those results; nothing depends on what is selected on screen. Each edit is one undo step (Ctrl+Z in Adflow); a tool that fails changes nothing; adflow_batch makes several edits one step.',
+    '3. Check your work: render or contact-sheet EVERY size on EVERY frame you touched (and a few data versions), then adflow_validate. Fix what you see before reporting.',
+    '4. To make other sizes from one: adflow_auto_resize (per frame), then lay each size out by hand with adflow_update_layers — the automatic result is a starting point, not a finished layout.',
+    '5. Ask the user before anything that sets confirm:true (deleting, replacing a project or file, Auto-Resize, clearing canvases, global placements). Projects are the user\'s work: do not save, export or change settings unless asked.',
+    '6. adflow_view shows the user what you mean (a frame, a canvas, selected layers); it is not an edit.',
+    '',
+    'EASY TO GET WRONG',
+    '- Data slots: editing a bound text or picture while a version is on screen writes that version\'s cell (all sizes), not the template. A bound picture is the same on every size of a version by design.',
+    '- Versions: Adflow\'s list counts from 1; the data tool\'s row counts from 0 (version 16 = row 15).',
+    '- Move FX: towards:false lands on the layout position (use it for moves that settle); towards:true ends away from it.',
+    '- Masks: the mask shape (pixel, circle, rect) sits directly above its image and moves with it; keep the mask fully inside the canvas.',
+    '- Timing: an exit\'s start counts from the entrance\'s start; keep every animation within its frame\'s duration (adflow_frame set duration) — the tools warn when one runs past it.',
+    '- Locked layers (brand elements) need allowLocked:true and stay locked.',
+    '',
+    'RMIT BRAND (Adflow checks these in adflow_validate)',
+    '- Colours: RMIT Red #E61E2A, RMIT Navy #000054, white. Use the exact values; near-misses are flagged.',
+    '- Type: Museo (headlines, weight 700) and Helvetica Neue LT Pro (small copy) only.',
+    '- Every ad shows the RMIT logo and the CRICOS line "CRICOS: 00122A | RTO: 3046"; the logo is white on red or navy.',
+    '- The tagline "Ready for what\'s next" runs on at most two lines ("Ready for" / "what\'s next"), never more.',
+    '- Readable: text contrast meets WCAG AA; nothing smaller than the minimum size; frames at least 1s; transitions at least 0.2s; looping effects only when asked (prefer "once").',
+    '- Keep text, logo, tagline and CRICOS inside the canvas, clear of each other and of photos; photos in the RMIT pixel mask are a brand device.',
+    '- Each ad stays under the size limit (adflow_project_info sizeLimitKb, usually 150 KB); adflow_image auto-compress helps.',
+    'Ask the user for anything else about their brand or campaign; they may have house rules beyond these.'
+  ].join('\n');
 
   // tools/list entries: our private fields (returnsImage, where) stripped.
   // Used by electron/mcp-server.js and electron/mcp-stdio-bridge.js alike.

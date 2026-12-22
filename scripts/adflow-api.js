@@ -323,6 +323,11 @@
           sizeLimitKb: state.adSizeLimit || 150
         }
       };
+      // File ▸ Open Recent (adflow_project_open with recent: n).
+      try {
+        const recents = (typeof _idbGet === 'function' ? (await _idbGet('recents')) : null) || [];
+        if (recents.length) structured.recentProjects = recents.map((r, i) => ({ recent: i, name: r.name, saved: r.timestamp }));
+      } catch (e) { /* no recent list */ }
       return { structured: prune(structured) };
     },
 
@@ -462,6 +467,11 @@
       const sections = typeof DOCS_SECTIONS !== 'undefined' ? DOCS_SECTIONS : [];
       if (!id) {
         return { structured: { sections: sections.map(s => ({ id: s.id, title: s.title, topics: (s.subs || []).map(t => ({ id: t.id, title: t.title })) })) } };
+      }
+      // What's new (the version number's changelog), newest first.
+      if (id === 'changelog') {
+        const log = typeof CHANGELOG_DATA !== 'undefined' ? CHANGELOG_DATA.slice(0, 5) : [];
+        return { text: '# Changelog (latest five versions)\n\n' + log.map(v => `## ${v.version} — ${v.date}\n\n${v.items.map(i => '- ' + i).join('\n')}`).join('\n\n') };
       }
       const sec = sections.find(s => s.id === id);
       if (sec) {
@@ -629,7 +639,7 @@
 
   // adflow_batch: several commands, one undo step, all or nothing.
   const NOT_IN_BATCH = new Set(['adflow_batch', 'adflow_switch_tab', 'adflow_tab', 'adflow_history',
-    'adflow_project_new', 'adflow_project_open', 'adflow_project_save', 'adflow_export', 'adflow_settings', 'adflow_import_image', 'adflow_assets']);
+    'adflow_project_new', 'adflow_project_open', 'adflow_project_save', 'adflow_export', 'adflow_settings', 'adflow_import_image', 'adflow_assets', 'adflow_view']);
   HANDLERS.adflow_batch = async function ({ steps }) {
     const bad = steps.map((st, i) => [i, st.tool]).filter(([, t]) => NOT_IN_BATCH.has(t) || (defOf(t) && defOf(t).annotations && defOf(t).annotations.readOnlyHint));
     if (bad.length) throw new ApiError(`These steps cannot be part of a batch: ${bad.map(([i, t]) => `#${i + 1} ${t}`).join(', ')}. A batch holds editing tools only (no reading, tabs, undo, files, export or settings).`);
@@ -665,7 +675,7 @@
 
   // Tools that change the undo-tracked project are all or nothing: if one fails
   // part-way, the project is put back as it was before the call.
-  const NO_ROLLBACK = new Set(['adflow_batch', 'adflow_switch_tab', 'adflow_tab', 'adflow_history', 'adflow_settings',
+  const NO_ROLLBACK = new Set(['adflow_batch', 'adflow_view', 'adflow_switch_tab', 'adflow_tab', 'adflow_history', 'adflow_settings',
     'adflow_project_new', 'adflow_project_open', 'adflow_project_save', 'adflow_export']);
   async function run(name, args) {
     let before = null;

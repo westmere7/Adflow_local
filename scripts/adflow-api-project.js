@@ -127,6 +127,14 @@
       K.commitEdit();
       return { text: `${sizeOf(c)} is now at position ${to + 1}. One undo step.`, structured: { order: state.canvases.map(x => x.id) } };
     }
+    if (action === 'move') {
+      if (a.x === undefined && a.y === undefined) throw new ApiError('move needs x and/or y.');
+      K.settleUserEdits();
+      if (a.x !== undefined) c.workspaceX = Math.round(a.x);
+      if (a.y !== undefined) c.workspaceY = Math.round(a.y);
+      K.commitEdit();
+      return { text: `${sizeOf(c)} is now at ${c.workspaceX}, ${c.workspaceY} on the board. One undo step.`, structured: { canvasId: c.id, x: c.workspaceX, y: c.workspaceY } };
+    }
     if (action === 'click-area') {
       K.settleUserEdits();
       c.fullClickArea = need(a.fullClickArea, 'fullClickArea');
@@ -334,6 +342,11 @@
     prefs.theme = typeof normalizeTheme === 'function' ? normalizeTheme(state.theme) : state.theme;
     prefs.uiScale = typeof getUiScale === 'function' ? getUiScale() : 1;
     prefs.savedPalette = (state.savedPalette || []).slice();
+    prefs.savedGradients = JSON.parse(JSON.stringify(state.savedGradients || []));
+    if (typeof hoverPreviewIsArmed === 'function') prefs.hoverPreview = hoverPreviewIsArmed();
+    if (typeof seqGridStep !== 'undefined') { prefs.timelineGrid = seqGridStep; prefs.timelineShowAll = !!seqShowAll; }
+    prefs.startupMode = localStorage.getItem('adflow-startup-mode') || 'fresh';
+    if (typeof getExportAdServer === 'function') prefs.exportAdServer = getExportAdServer();
     if (typeof getAutoResizeSettings === 'function') {
       const ar = getAutoResizeSettings();
       prefs.autoResize = { rulesEnabled: { ...ar.rulesEnabled }, relations: { ...ar.relations }, behaviour: { lockAutoArranged: ar.behaviour.lockAutoArranged, lockBrandElements: ar.behaviour.lockBrandElements, includeUnassigned: ar.behaviour.includeUnassigned, showModalInCtxMenu: ar.behaviour.showModalInCtxMenu, syncCanvasBg: ar.behaviour.syncCanvasBg, liveLink: { enabled: !!ar.behaviour.liveLink.enabled } } };
@@ -345,9 +358,14 @@
       project: { name: state.projectName, clickTag: state.clickTag, author: state.author || '', comment: state.comment || '', compressFormat: state.compressFormat || 'jpeg', loopAd: !!state.loopAd, sizeLimitKb: state.adSizeLimit || 150 }
     };
   }
-  async function settingsTool({ preferences, project }) {
-    if (!preferences && !project) return { structured: currentSettings() };
+  async function settingsTool({ preferences, project, clearRecentProjects }) {
+    if (!preferences && !project && clearRecentProjects === undefined) return { structured: currentSettings() };
     const changed = [];
+    if (clearRecentProjects === true) {
+      // File ▸ Clear Recent (its confirm is the user asking the agent).
+      await K.quietUi(() => window.clearRecentProjects(), { confirm: true });
+      changed.push('recent projects cleared');
+    }
     if (preferences) {
       const p = { ...preferences };
       if (p.uiScale !== undefined && !(typeof UI_SCALE_OPTIONS !== 'undefined' ? UI_SCALE_OPTIONS : [1]).includes(p.uiScale)) throw new ApiError(`uiScale must be one of ${(typeof UI_SCALE_OPTIONS !== 'undefined' ? UI_SCALE_OPTIONS : [1]).join(', ')}.`);
@@ -358,6 +376,25 @@
         Object.entries(p.validation).forEach(([k, v]) => { state.validationSettings[k] = v; changed.push('validation.' + k); });
       }
       if (p.uiScale !== undefined) { setUiScale(p.uiScale); changed.push('uiScale'); }
+      if (p.savedGradients !== undefined) {
+        p.savedGradients.forEach(g => g.stops.forEach(st => K.checkColor(st.color)));
+        state.savedGradients = p.savedGradients.map(g => ({ angle: g.angle, stops: g.stops.map(st => ({ color: st.color, opacity: st.opacity !== undefined ? st.opacity : 100, pos: st.pos, mid: st.mid !== undefined ? st.mid : 0.5 })) }));
+        if (typeof renderGradientPalette === 'function') { try { renderGradientPalette(); } catch (e) { /* picker closed */ } }
+        changed.push('savedGradients');
+      }
+      if (p.hoverPreview !== undefined) {
+        if (typeof hoverPreviewIsArmed === 'function' && hoverPreviewIsArmed() !== p.hoverPreview) toggleHoverPreviewArmed();
+        changed.push('hoverPreview');
+      }
+      if (p.timelineGrid !== undefined) { seqGridStep = p.timelineGrid; localStorage.setItem(SEQ_LS_GRID, String(p.timelineGrid)); renderSequencer(true); changed.push('timelineGrid'); }
+      if (p.timelineShowAll !== undefined) { seqShowAll = p.timelineShowAll; localStorage.setItem(SEQ_LS_SHOWALL, p.timelineShowAll ? '1' : '0'); renderSequencer(true); changed.push('timelineShowAll'); }
+      if (p.startupMode !== undefined) {
+        let ok = p.startupMode === 'fresh' || p.startupMode === 'default-project';
+        if (!ok) { try { ok = (await (await fetch(`Startup/registry.json?t=${Date.now()}`)).json()).some(r => r.fileName === p.startupMode); } catch (e) { ok = false; } }
+        if (!ok) throw new ApiError('startupMode must be fresh, default-project, or a startup template file name.');
+        localStorage.setItem('adflow-startup-mode', p.startupMode); changed.push('startupMode');
+      }
+      if (p.exportAdServer !== undefined) { setExportAdServer(p.exportAdServer); changed.push('exportAdServer'); }
       if (p.savedPalette !== undefined) {
         const bad = p.savedPalette.filter(c => !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c));
         if (bad.length) throw new ApiError(`savedPalette takes hex colours (#rrggbb); not ${bad.slice(0, 3).join(', ')}.`);
@@ -408,7 +445,43 @@
       return as;
     };
     const summary = (as) => ({ assetId: as.id, name: as.name, kind: as.kind, layers: (as.elements || []).length, types: [...new Set((as.elements || []).map(e => e.type))], folder: folderName(as.folderId), readOnly: typeof isAssetInReadOnlyFolder === 'function' ? !!isAssetInReadOnlyFolder(as.id) : false });
-    if (a.action === 'list') return { text: `${lib().length} assets.`, structured: { assets: lib().map(summary) } };
+    const folders = () => state.assetFolders || [];
+    const getFolder = () => {
+      const f = folders().find(x => x.id === a.folderId);
+      if (!f) throw new ApiError(`No folder "${a.folderId}". Folders: ${folders().map(x => `${x.id} (${x.name})`).join(', ') || 'none'}.`);
+      return f;
+    };
+    const done = () => { if (typeof scheduleAutosave === 'function') scheduleAutosave(); render(); };
+    if (a.action === 'list') return { text: `${lib().length} assets in ${folders().length} folders.`, structured: { assets: lib().map(summary), folders: folders().map(f => ({ folderId: f.id, name: f.name, readOnly: !!f.readOnly, assets: lib().filter(x => x.folderId === f.id).length })) } };
+    if (a.action === 'folder-create') {
+      if (!state.assetFolders) state.assetFolders = [];
+      const f = { id: 'af_' + uid(), name: uniqueName((a.name || '').trim() || 'New Folder', folders().map(x => x.name)), collapsed: false };
+      state.assetFolders.push(f); done();
+      return { text: `Created the folder "${f.name}".`, structured: { folderId: f.id, name: f.name } };
+    }
+    if (a.action === 'folder-rename') {
+      const f = getFolder();
+      if (f.readOnly) throw new ApiError(`"${f.name}" is a stock folder and cannot be renamed.`);
+      if (!a.name || !a.name.trim()) throw new ApiError('folder-rename needs name.');
+      f.name = uniqueName(a.name.trim(), folders().filter(x => x !== f).map(x => x.name)); done();
+      return { text: `Renamed to "${f.name}".`, structured: { folderId: f.id, name: f.name } };
+    }
+    if (a.action === 'folder-delete') {
+      const f = getFolder();
+      if (f.readOnly) throw new ApiError(`"${f.name}" is a stock folder and cannot be deleted.`);
+      const n = lib().filter(x => x.folderId === f.id).length;
+      if (a.deleteContents) state.assetLibrary = lib().filter(x => x.folderId !== f.id);
+      else lib().forEach(x => { if (x.folderId === f.id) x.folderId = null; });
+      state.assetFolders = folders().filter(x => x !== f); done();
+      return { text: `Deleted the folder "${f.name}"; its ${n} asset${n === 1 ? '' : 's'} ${a.deleteContents ? 'were deleted too' : 'moved out'}.`, structured: { deleted: f.id } };
+    }
+    if (a.action === 'move') {
+      const as = getAsset();
+      if (typeof isAssetInReadOnlyFolder === 'function' && isAssetInReadOnlyFolder(as.id)) throw new ApiError(`"${as.name}" is a stock asset and stays in its folder.`);
+      if (a.folderId) { const f = getFolder(); if (f.readOnly) throw new ApiError(`"${f.name}" is a stock folder.`); as.folderId = f.id; } else as.folderId = null;
+      done();
+      return { text: `"${as.name}" is ${as.folderId ? 'in "' + getFolder().name + '"' : 'out of its folder'}.`, structured: summary(as) };
+    }
     if (a.action === 'save') {
       if (!a.layerIds) throw new ApiError('save needs layerIds.');
       const found = a.layerIds.map(id => { for (const c of state.canvases) { const e = c.elements.find(x => x.id === id); if (e) return { c, e }; } throw new ApiError(`No layer "${id}" in the tab on screen.`); });
@@ -424,6 +497,7 @@
       } finally { state.activeCanvasId = saved.a; state.layerSelection = saved.s; state.selectedElementId = saved.e; }
       const as = lib().find(x => !before.has(x.id));
       if (a.name) as.name = typeof uniqueName === 'function' ? uniqueName(a.name, lib().filter(x => x !== as).map(x => x.name)) : a.name;
+      if (a.folderId) { const f = getFolder(); if (!f.readOnly) as.folderId = f.id; }
       if (typeof scheduleAutosave === 'function') scheduleAutosave();
       render();
       return { text: `Saved "${as.name}" (${as.elements.length} layer${as.elements.length === 1 ? '' : 's'}) to Assets. Not an undo step.`, structured: summary(as) };
@@ -470,7 +544,108 @@
     throw new ApiError(`Unknown action ${a.action}.`);
   }
 
+  // ---- adflow_view: what is on screen (not an undo step, as in the app) -------------------
+  // Redraw now (render() waits for the next animation frame), so the screen
+  // already shows the change when the tool reports it.
+  const paint = () => (typeof renderImmediate === 'function' ? renderImmediate() : render());
+  async function viewTool(a) {
+    if (a.action === 'frame') {
+      const f = getFrame(a.frameId === undefined ? (() => { throw new ApiError('frame needs frameId.'); })() : a.frameId);
+      K.settleUserEdits();
+      // The frame picker's own steps.
+      state.activeFrameId = f.id;
+      deselectNonPersistentLayers();
+      paint();
+      return { text: `Frame ${state.frames.indexOf(f) + 1} is on screen.`, structured: { frameId: f.id, number: state.frames.indexOf(f) + 1 } };
+    }
+    if (a.action === 'canvas') {
+      if (!a.canvasId) throw new ApiError('canvas needs canvasId.');
+      const c = K.onScreenCanvas(a.canvasId);
+      K.settleUserEdits();
+      // As clicking it in the Canvases list.
+      state.canvasSelection = [];
+      state.activeCanvasId = c.id;
+      state.selectedElementId = null;
+      state.editingElementId = null;
+      state.layerSelection = [];
+      if (a.zoom !== false && typeof zoomToCanvas === 'function') zoomToCanvas(c); else paint();
+      return { text: `${sizeOf(c)} is selected${a.zoom !== false ? ' and zoomed to' : ''}.`, structured: { canvasId: c.id } };
+    }
+    if (a.action === 'layers') {
+      if (!a.layerIds) throw new ApiError('layers needs layerIds.');
+      const found = a.layerIds.map(id => { for (const c of state.canvases) { const e = c.elements.find(x => x.id === id); if (e) return { c, e }; } throw new ApiError(`No layer "${id}" in the tab on screen.`); });
+      const c = found[0].c;
+      if (found.some(f => f.c !== c)) throw new ApiError('Layers are selected on one canvas at a time; these are on different canvases.');
+      K.settleUserEdits();
+      state.activeCanvasId = c.id;
+      // A frame layer is only selectable while its frame is on screen.
+      const fl = found.find(f => f.e.persistent === false);
+      if (fl && fl.e.frameId !== state.activeFrameId) state.activeFrameId = fl.e.frameId;
+      state.layerSelection = found.map(f => f.e.id);
+      state.selectedElementId = found[found.length - 1].e.id;
+      paint();
+      if (typeof renderProps === 'function') renderProps();
+      return { text: `Selected ${found.length} layer${found.length === 1 ? '' : 's'} on ${sizeOf(c)}${fl ? ` (frame ${state.frames.findIndex(x => x.id === state.activeFrameId) + 1} on screen)` : ''}.`, structured: { canvasId: c.id, layerIds: state.layerSelection } };
+    }
+    if (a.action === 'fit') {
+      K.settleUserEdits();
+      if (typeof centerWorkspace === 'function') centerWorkspace('instant');
+      paint();
+      return { text: 'Every canvas is in view.', structured: {} };
+    }
+    if (a.action === 'zoom') {
+      if (a.percent === undefined) throw new ApiError('zoom needs percent.');
+      let cx, cy;
+      if (a.canvasId) { const c = K.onScreenCanvas(a.canvasId); cx = c.workspaceX + c.width / 2; cy = c.workspaceY + c.height / 2; }
+      else ({ x: cx, y: cy } = allCanvasesCenter());
+      await new Promise(res => animateViewTo(a.percent / 100, cx, cy, 200, res));
+      return { text: `Zoom ${Math.round((state.zoom || 1) * 100)}%.`, structured: { zoom: state.zoom } };
+    }
+    if (a.action === 'preview') {
+      if (a.on === undefined) throw new ApiError('preview needs on (true or false).');
+      if (a.on && !state.isPreviewMode) {
+        document.getElementById('btn-preview').click();        // the Full preview button's own path
+        await new Promise(r => setTimeout(r, 450));
+      } else if (!a.on && (state.isPreviewMode || state.singlePreviewId)) {
+        // Esc's own path out of preview.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return { text: `Full preview is ${state.isPreviewMode ? 'on' : 'off'}.`, structured: { preview: !!state.isPreviewMode } };
+    }
+    if (a.action === 'play') {
+      if (a.on === undefined) throw new ApiError('play needs on (true or false).');
+      if (a.on) { if (!seqPlaying) seqStartPlayback(); } else if (seqPlaying) seqStopPlayback();
+      renderSequencer(true);
+      return { text: seqPlaying ? `Playing frame ${state.frames.findIndex(f => f.id === state.activeFrameId) + 1} on ${sizeOf(K.onScreenCanvas())}.` : 'Stopped.', structured: { playing: !!seqPlaying } };
+    }
+    if (a.action === 'timeline') {
+      if (a.open === undefined) throw new ApiError('timeline needs open (true or false).');
+      seqExpanded = !!a.open;
+      localStorage.setItem(SEQ_LS_KEY, seqExpanded ? '1' : '0');
+      renderSequencer(true);
+      return { text: `The timeline is ${seqExpanded ? 'open' : 'closed'}.`, structured: { open: seqExpanded } };
+    }
+    if (a.action === 'isolate') {
+      if (a.on === false) {
+        state.isolatedGroupId = null; paint();
+        return { text: 'Isolation mode is off.', structured: { isolated: null } };
+      }
+      if (!a.layerId) throw new ApiError('isolate needs layerId (a layer of the group), or on:false.');
+      let found = null;
+      for (const c of state.canvases) { const e = c.elements.find(x => x.id === a.layerId); if (e) found = { c, e }; }
+      if (!found) throw new ApiError(`No layer "${a.layerId}" in the tab on screen.`);
+      if (!found.e.groupId) throw new ApiError(`${a.layerId} is not in an element group; isolation works on groups (adflow_arrange action "group").`);
+      state.activeCanvasId = found.c.id;
+      state.isolatedGroupId = found.e.groupId;
+      paint();
+      return { text: `Isolation mode on the group of ${a.layerId}.`, structured: { isolated: found.e.groupId } };
+    }
+    throw new ApiError(`Unknown action ${a.action}.`);
+  }
+
   AdflowAPI.register({
+    adflow_view: viewTool,
     adflow_assets: assetsTool,
     adflow_canvas: canvasTool,
     adflow_frame: frameTool,

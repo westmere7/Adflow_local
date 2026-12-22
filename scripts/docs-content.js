@@ -474,7 +474,7 @@ const DOCS_SECTIONS = [
         <p>It needs the <b>desktop app</b> (Windows or Mac). A web page cannot host the connection, so the browser version shows the settings as unavailable.</p>
       `},
       { id: 'ai-agents-setup', title: 'Turning it on and connecting', body: `
-        <p><b>Settings ▸ AI Agents ▸ Allow AI agents to use Adflow</b> turns the connection on (it is off until you do). It applies right away and is remembered on this computer. Under <b>Connect</b>, pick your AI app and press <b>Copy</b>; the panel says where the settings go:</p>
+        <p><b>Settings ▸ AI Agents ▸ Allow AI agents to use Adflow</b> turns the connection on (it is off until you do). It applies right away and is remembered on this computer. Under <b>Connect</b>, pick your AI app and press <b>Copy</b>; the panel says where the settings go. Or press <b>Copy as prompt</b> and paste it into the AI app's chat: the agent adds the settings itself, and you only refresh or restart it when it says so (for Claude Desktop, paste it into an agent that can edit files, such as Claude Code). The prompt never contains the key.</p>
         <ul>
           <li><b>Claude Desktop</b>: Settings ▸ Developer ▸ Edit Config; paste inside <code>"mcpServers"</code> and restart Claude Desktop.</li>
           <li><b>Claude Code</b>: run the copied <code>claude mcp add adflow …</code> command in a terminal.</li>
@@ -503,10 +503,11 @@ const DOCS_SECTIONS = [
           <li><b>adflow_link</b>: link groups, sync, push, Live-Link, Auto-Link, distribute. <b>adflow_auto_resize</b>, <b>adflow_auto_arrange</b> (and saved placements).</li>
           <li><b>adflow_data</b>: the data sheet: import CSV, cells, rows, columns, bindings, ticks, the version on screen. <b>adflow_assets</b>: the Assets panel.</li>
           <li><b>adflow_settings</b>: preferences and project settings. <b>adflow_history</b>: undo and redo. <b>adflow_batch</b>: several edits as one undo step, all or nothing.</li>
+          <li><b>adflow_view</b>: what is on screen — the frame, a canvas (zoomed to), selected layers, zoom, fit, Full preview, Play, the timeline, isolation mode. Not edits, so not undo steps.</li>
         </ul>
         <p><b>Files</b></p>
         <ul>
-          <li><b>adflow_project_new</b> (empty, from the base project or a startup template), <b>adflow_project_open</b>, <b>adflow_project_save</b> (also as a template or as the base project).</li>
+          <li><b>adflow_project_new</b> (empty, from the base project or a startup template), <b>adflow_project_open</b> (a file, or an Open Recent entry), <b>adflow_project_save</b> (a file, a template, the base project, or Save to browser).</li>
           <li><b>adflow_export</b>: HTML5 zips, PNG, video, GIF and the preview portal, for the template or every data version.</li>
         </ul>
         <p>Tools address tabs, sizes, layers and frames by ID, never by what is selected on screen. A wrong argument comes back as a message that names the fix (for example the valid frame numbers), so the agent can correct itself. Anything that deletes, replaces a project or file, or changes other projects asks the agent to confirm with you first.</p>
@@ -961,6 +962,16 @@ function renderDocsPanel(bg, activeSecId, activeSubId) {
 document.getElementById('menu-help-documentation').addEventListener('click', openDocumentation);
 
 const CHANGELOG_DATA = [
+  {
+    version: 'v0.71.0',
+    date: 'December 2026 — Engine v3.0',
+    items: [
+      "AI Agents (MCP): every control is reachable. New adflow_view shows a frame, selects and zooms to a canvas, selects layers, zooms, fits, toggles Full preview, Play, the timeline and isolation mode. Also new: Open Recent and Clear Recent, Save to browser, asset folders, a canvas's position on the board, reading link-group settings, saved gradients, hover preview, timeline grid, startup mode, the export ad server and exporting another tab, and the changelog in the manual tool. Arguments that belong to another action are refused, and the version tool numbers versions as Adflow's list does (from 1).",
+      "AI Agents (MCP): every agent now gets a full primer when it connects — how Adflow is organised, how to work (look, edit, check every size and frame, ask before destructive steps), the rules that are easy to get wrong (data slots, version numbering, Move direction, masks, timing) and RMIT's brand rules as Adflow checks them (Red #E61E2A, Navy #000054, Museo and Helvetica, logo and CRICOS on every ad, the tagline on at most two lines, contrast and motion limits, the size limit).",
+      "AI Agents (MCP): Copy as prompt (Settings ▸ AI Agents ▸ Connect) — a message to paste into Claude Code, Codex, Antigravity or any agent's chat; the agent adds Adflow to its own MCP settings, keeping everything else. For Claude Desktop the prompt is for an agent that can edit files. The key is never in the prompt.",
+      "AI Agents (MCP) fixes: Move FX's \"towards\" is described as the panel's \"Towards target\" (false lands on the layout); a sync that a data slot forces can no longer be switched off; the data tool numbers versions as Adflow's list does; the exported preview page loads even when opened from an unusual address."
+    ]
+  },
   {
     version: 'v0.70.0',
     date: 'December 2026 — Engine v3.0',

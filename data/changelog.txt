@@ -1,6 +1,18 @@
 RMIT Adflow - Version & Changelog History
 
-v0.70.0 (Current) - December 2026 — Engine v3.0
+v0.71.0 (Current) - December 2026 — Engine v3.0
+- AI Agents (MCP): every control reachable - adflow_view (frame on screen,
+  canvas, layers, zoom, fit, preview, play, timeline, isolation), Open
+  Recent, Save to browser, asset folders, board position, link group
+  settings, gradients, timeline and startup preferences, export by tab.
+- AI Agents (MCP): full primer for every agent on connect - workflow,
+  easy-to-miss rules and RMIT brand rules (as Adflow validates them).
+- AI Agents (MCP): Copy as prompt - paste into an agent's chat and it adds
+  Adflow to its own MCP settings (never contains the key).
+- AI Agents (MCP) fixes: Move towards wording, forced link sync kept, version
+  numbering as in Adflow, preview page loads from any address.
+
+v0.70.0 - December 2026 — Engine v3.0
 - AI Agents (MCP): agents can build and export a whole ad set - 36 tools
   covering layers, images (compress, crop), animation and Move, brand,
   canvases, frames, tabs, link groups, Auto-Resize / Auto-Arrange,

@@ -63,6 +63,36 @@ Design points added:
 - files only in folders the user shares (`electron/mcp-files.js`), every target checked before slow exports, `overwrite` explicit;
 - a teal frame + badge over the canvas area while an agent works (follows the timeline; sits inside Isolation mode's outline).
 
+**Control coverage map.** Every control in Adflow, and the tool that does it. Keep this table current: a new control without a row is a missing tool.
+
+| Where | Controls | Tool |
+|---|---|---|
+| Top bar | New / Open / Open Recent / Clear Recent / Save / Save As / Save template / Save to browser / base project | `adflow_project_new`, `adflow_project_open` (path or recent), `adflow_project_save` (as: project / template / base-project / browser), `adflow_settings` clearRecentProjects |
+| Top bar | Frame picker, prev / next, add / remove frame, Skip, Duration, Loop, Preview current only | `adflow_view` frame, `adflow_frame`, `adflow_settings` (loopAd, previewCurrentOnly) |
+| Top bar | Version picker, prev / next, lock | `adflow_data` version / lock |
+| Top bar | Full preview, hover preview, Export | `adflow_view` preview, `adflow_settings` hoverPreview, `adflow_export` |
+| Edit / Project menus | Undo / Redo, New tab, Duplicate tab, Project settings, Settings | `adflow_history`, `adflow_tab`, `adflow_settings` |
+| View menu / canvas menu | Outline, rulers, safezones, snap, crop, clear guides | `adflow_settings` preferences, `adflow_canvas` clear-guides |
+| Tab bar | add, duplicate, rename, move, delete, restore, switch | `adflow_tab`, `adflow_switch_tab` |
+| Canvases panel | add size, select / zoom to, rename, duplicate, remove, reorder, board position, background, click area, Auto-Resize, Auto-Arrange, export this canvas, clear current / others / all | `adflow_canvas`, `adflow_view` canvas, `adflow_set_background`, `adflow_auto_resize`, `adflow_auto_arrange`, `adflow_export`, `adflow_clear_canvases` |
+| Add Element | text, image, rectangle, circle, line, button, background, brand elements, brand sets, add-to-all + arrange | `adflow_add_layer`, `adflow_import_image`, `adflow_brand` |
+| Layers panel | select, rename, hide / show, lock, per-frame visibility (Alt+eye), reorder, sections, group / ungroup, isolation, delete | `adflow_view` layers / isolate, `adflow_update_layers`, `adflow_arrange`, `adflow_delete_layers` |
+| Props panel | every `data-k` control for every layer type and state, logo variant, data-slot ticks | `adflow_update_layers`, `adflow_data` bind / unbind |
+| Animation section | IN / OUT / FX switches, every preset and option, Move (single / multi, ghost) | `adflow_animate`, `adflow_move_fx` (panel-vs-tool differential: 0 gaps) |
+| Image tools | replace, compress, auto-compress, crop & level, restore | `adflow_import_image`, `adflow_image` |
+| Timeline | play / stop, open / close, grid, show all, bar timing | `adflow_view` play / timeline, `adflow_settings` timelineGrid / timelineShowAll, `adflow_animate` |
+| Context menus | every `ctx-*` command (clone, copy / paste in place, reset transform, mask on / off, distribute (& link), Frame Sync, link group actions, placements, save asset, clear, toggles) | `adflow_arrange`, `adflow_link`, `adflow_frame` sync, `adflow_auto_arrange`, `adflow_assets`, `adflow_clear_canvases`, `adflow_settings` |
+| Link Groups panel | list, rename, sync properties, Live-Link, push, select members, delete group (with / without layers), keep only | `adflow_link`, `adflow_view` layers |
+| Assets panel | list, save selection, place, rename, delete, folders (create / rename / delete / move) | `adflow_assets` |
+| Data & Versions | import CSV, cells, rows, columns, sort, reorder, ticks, key column, bindings, version on screen, lock | `adflow_data` |
+| Export dialog | format, canvases, frames, versions, tab, ad server, file name, skipped frames, video / GIF options | `adflow_export` |
+| Validation | dashboard, per-canvas weight and checks | `adflow_validate` |
+| Settings / Project settings | every field, palette, gradients, Auto-Resize settings, startup mode, interface size, theme | `adflow_settings` |
+| Help | manual, changelog | `adflow_read_manual` (id "changelog") |
+| Workspace | zoom, fit, Agent frame | `adflow_view` zoom / fit |
+
+Deliberately not tools: Settings ▸ AI Agents (on/off, pictures, folders, key — an agent must never widen its own access); keyboard shortcuts and pointer tools / gestures (Select, Text, Zoom tools, drag, resize, marquee — routes to the actions above); the colour picker's UI (colours are values; saved swatches and gradients are settings); Help ▸ Shortcuts and About (information); the Batch Operation portal (a separate page doing project_open + data + export).
+
 **v0.70.0 test record** (official MCP SDK client over HTTP and stdio, separate test instance, never the user's data): 466 checks, all passing —
 | Suite | Checks | What |
 |---|---|---|

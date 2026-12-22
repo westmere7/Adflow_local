@@ -3076,6 +3076,7 @@ function openSettings() {
                         <option value="other">Other MCP app</option>
                       </select>
                       <button class="btn" id="mcp-copy" title="Copy the settings shown below" style="padding:4px 10px; font-size:11px;">Copy</button>
+                      <button class="btn" id="mcp-copy-prompt" title="Copy a message to paste into the AI app's chat: the agent adds these settings for you. It never contains the key" style="padding:4px 10px; font-size:11px; white-space:nowrap;">Copy as prompt</button>
                     </div>
                     <div id="mcp-howto" style="font-size:10px; color:var(--text-muted); line-height:1.5;"></div>
                     <textarea id="mcp-snippet" readonly spellcheck="false" style="width:100%; height:130px; resize:vertical; font-family:ui-monospace,Consolas,monospace; font-size:10.5px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-light); border-radius:4px; padding:6px 8px; box-sizing:border-box;"></textarea>
@@ -3248,6 +3249,46 @@ function openSettings() {
         }, null, 2)
       }
     };
+    // "Copy as prompt": a message for the agent's chat that makes it add the
+    // settings itself. Only bridge (stdio) settings, so the key is never in it —
+    // the bridge reads it from mcp.json, and chats get saved.
+    const isWin = (window.adflowDesktop && window.adflowDesktop.platform) === 'win32';
+    const isMac = (window.adflowDesktop && window.adflowDesktop.platform) === 'darwin';
+    const fence = (lang, body) => '```' + lang + '\n' + body + '\n```';
+    const intro = 'Please connect yourself to Adflow, the RMIT ad builder running on this computer, through MCP.';
+    const outro = 'Keep every other server and setting exactly as it is, and do not change anything else. When it is connected, call adflow_project_info to check, and follow the instructions Adflow sends when you connect.';
+    const PROMPTS = {
+      'claude-desktop': (st) => [
+        'Please add the Adflow MCP server to Claude Desktop (Adflow is the RMIT ad builder running on this computer).',
+        `Open Claude Desktop's config file (${isWin ? '%APPDATA%\\Claude\\claude_desktop_config.json' : (isMac ? '~/Library/Application Support/Claude/claude_desktop_config.json' : '~/.config/Claude/claude_desktop_config.json')}; create it with {} if it does not exist) and add this entry inside "mcpServers" (create "mcpServers" if it is missing):`,
+        fence('json', inner({ adflow: stdioEntry(st) })),
+        'Keep every other server and setting exactly as it is. Then tell me to restart Claude Desktop.'
+      ].join('\n\n'),
+      'claude-code': (st) => [
+        intro,
+        'Run this command to add the Adflow MCP server (add --scope user if I want it in every project):',
+        fence('', CLIENTS['claude-code'].text(st)),
+        'Then run claude mcp list to check that adflow connects. ' + outro
+      ].join('\n\n'),
+      'codex': (st) => [
+        intro,
+        `Open the Codex config file (${isWin ? '%USERPROFILE%\\.codex\\config.toml' : '~/.codex/config.toml'}; create it if it does not exist) and add this block. If an [mcp_servers.adflow] block is already there, replace only that block:`,
+        fence('toml', CLIENTS['codex'].text(st)),
+        outro + ' The new server is available after a new Codex session starts, so tell me if I need to start one.'
+      ].join('\n\n'),
+      'antigravity': (st) => [
+        intro,
+        `Open your MCP config (the file Manage MCP Servers ▸ View raw config shows; usually ${isWin ? '%USERPROFILE%\\.gemini\\antigravity\\mcp_config.json' : '~/.gemini/antigravity/mcp_config.json'}) and add this entry inside "mcpServers" (create "mcpServers" if it is missing):`,
+        fence('json', inner({ adflow: stdioEntry(st, { timeoutSeconds: 180 }) })),
+        outro + ' MCP servers load on refresh, so tell me to refresh MCP Servers once you have saved the file.'
+      ].join('\n\n'),
+      'other': (st) => [
+        intro,
+        'Add an MCP server named "adflow" to your MCP settings. It starts a local program (stdio transport):',
+        fence('json', inner({ adflow: stdioEntry(st) })),
+        outro + ' Tell me if I need to restart or refresh you for the new server to load.'
+      ].join('\n\n')
+    };
     let lastStatus = null;
     const showClient = () => {
       const st = lastStatus;
@@ -3281,6 +3322,15 @@ function openSettings() {
       const label = q('#mcp-client').selectedOptions[0].textContent;
       try { await navigator.clipboard.writeText(q('#mcp-snippet').value); showCanvasNotification(`Settings for ${label} copied.`, { type: 'success' }); }
       catch (e) { q('#mcp-snippet').select(); showCanvasNotification('Select the text and copy it (Ctrl+C).', { type: 'info' }); }
+    });
+    q('#mcp-copy-prompt').addEventListener('click', async () => {
+      const label = q('#mcp-client').selectedOptions[0].textContent;
+      const key = PROMPTS[q('#mcp-client').value] ? q('#mcp-client').value : 'claude-desktop';
+      if (!lastStatus) return;
+      const text = PROMPTS[key](lastStatus);
+      const where = key === 'claude-desktop' ? 'an AI agent that can edit files on this computer (for example Claude Code)' : label;
+      try { await navigator.clipboard.writeText(text); showCanvasNotification(`Prompt copied. Paste it into ${where}'s chat; it sets Adflow up for you.`, { type: 'success' }); }
+      catch (e) { q('#mcp-snippet').value = text; q('#mcp-snippet').select(); showCanvasNotification('Select the text and copy it (Ctrl+C).', { type: 'info' }); }
     });
     mcpApi.status().then(paint).catch(() => { q('#mcp-status').textContent = 'Could not read the AI agent settings.'; });
     q('#mcp-enabled').addEventListener('change', async (e) => paint(await mcpApi.setEnabled(e.target.checked)));

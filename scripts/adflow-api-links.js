@@ -50,6 +50,20 @@
   async function link(a) {
     const { action } = a;
     const need = (k) => { if (a[k] === undefined) throw new ApiError(`${action} needs ${k}.`); return a[k]; };
+    if (action === 'list') {
+      const groups = Object.values(state.linkGroups || {}).filter(g => !a.groupId || g.id === a.groupId);
+      if (a.groupId && !groups.length) getGroup(a.groupId);
+      return {
+        text: `${groups.length} link group${groups.length === 1 ? '' : 's'}.`,
+        structured: { groups: groups.map(g => {
+          const forced = typeof getForcedLinkSyncProps === 'function' ? getForcedLinkSyncProps(g.id) : {};
+          return { groupId: g.id, name: g.name, category: g.category, liveLink: !!g.liveLink,
+            syncs: Object.keys(g.syncProperties || {}).filter(k => g.syncProperties[k] || forced[k]),
+            forcedByDataSlot: Object.keys(forced),
+            members: members(g.id).map(m => ({ layerId: m.el.id, canvasId: m.c.id, size: `${m.c.width}×${m.c.height}` })) };
+        }) }
+      };
+    }
     K.settleUserEdits();
     if (action === 'create') {
       const found = need('layerIds').map(layerOnScreen);
@@ -113,6 +127,11 @@
       const allowed = Object.keys(getDefaultSync(members(gid)[0] ? members(gid)[0].el : { type: g.category === 'shape' ? 'rect' : g.category }));
       const wrong = Object.keys(props).filter(k => !allowed.includes(k));
       if (wrong.length) throw new ApiError(`A ${g.category} group syncs: ${allowed.join(', ')} — not ${wrong.join(', ')}.`);
+      // A group whose layers are a data-version slot keeps that property synced
+      // (one slot = one value per version on every size); the app forces it on.
+      const forced = typeof getForcedLinkSyncProps === 'function' ? getForcedLinkSyncProps(gid) : {};
+      const blocked = Object.keys(props).filter(k => props[k] === false && forced[k]);
+      if (blocked.length) throw new ApiError(`"${g.name}" is a data-version slot, so ${blocked.join(', ')} always stay${blocked.length === 1 ? 's' : ''} in sync across its layers (one value per version on every size). To let the sizes differ, unbind the slot first (adflow_data action "unbind") or remove layers from the group (adflow_link action "remove").`);
       g.syncProperties = { ...(g.syncProperties || {}), ...props };
       K.commitEdit();
       return { text: `"${g.name}" now syncs: ${Object.keys(g.syncProperties).filter(k => g.syncProperties[k]).join(', ') || 'nothing'}. One undo step.`, structured: { groupId: gid, syncProperties: g.syncProperties } };
@@ -404,7 +423,8 @@
       if (dm.locked) throw new ApiError('The version on screen is locked (the lock icon). Ask the user, then unlock it with action "lock", locked:false.');
       dm.activeVersion = r === -1 ? null : r;
       if (r !== -1) dm.enabled = true;
-      text = r === -1 ? 'Showing the template (no version).' : `Showing version ${r} (${dm.rows[r][dm.keyColumn || dm.columns[0]] || 'row ' + r}).`;
+      // Numbered as Adflow's version list numbers them (from 1); row is the index (from 0).
+      text = r === -1 ? 'Showing the template (no version).' : `Showing version ${r + 1} — ${dm.rows[r][dm.keyColumn || dm.columns[0]] || 'row ' + r} (row ${r}).`;
     } else if (action === 'select') {
       const rows = [...new Set(need('rows'))];
       rows.forEach(r => checkRow(dm, r));

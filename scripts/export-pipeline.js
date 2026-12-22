@@ -4930,7 +4930,13 @@ class ZipStreamWriter {
 // The worker is created from a blob: URL, so a relative path inside it would
 // resolve against the blob origin and fail — hand it the absolute URL of the
 // vendored JSZip instead. Local edition: no CDN, exports work with no internet.
-const EXPORT_WORKER_JSZIP_URL = new URL('lib/jszip.min.js', document.baseURI).href;
+// Guarded: this file is also embedded in exported preview portals, which can be
+// opened from places whose base address is not a usable URL (some viewers give
+// the page an opaque address). An exception here would stop the rest of the
+// script from loading there.
+const EXPORT_WORKER_JSZIP_URL = (() => {
+  try { return new URL('lib/jszip.min.js', document.baseURI).href; } catch (e) { return 'lib/jszip.min.js'; }
+})();
 const EXPORT_WORKER_CODE = `
   importScripts(${JSON.stringify(EXPORT_WORKER_JSZIP_URL)});
 
